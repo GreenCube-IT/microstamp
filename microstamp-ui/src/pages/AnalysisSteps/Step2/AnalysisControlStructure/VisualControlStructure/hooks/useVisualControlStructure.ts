@@ -293,6 +293,9 @@ export default function useVisualControlStructure({
 
 	return {
 		canvasContainerRef,
+		getSnapshot: () => canvasRef.current?.getSnapshot() ?? [],
+		loadSnapshot: (snapshot: CanvasInitialData) =>
+			canvasRef.current?.loadSnapshot(snapshot),
 		components,
 		selectedItem,
 		draft,

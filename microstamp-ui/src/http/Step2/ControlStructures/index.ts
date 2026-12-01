@@ -1,5 +1,8 @@
 import { http } from "@http/AxiosConfig";
-import type { IControlStructureReadDto } from "@interfaces/IStep2";
+import type {
+	IControlStructureInsertDto,
+	IControlStructureReadDto
+} from "@interfaces/IStep2";
 
 const CONTROL_STRUCTURES_ENDPOINT = "step2/control-structures";
 const controlStructureQueryKey = (analysisId: string) =>
@@ -17,4 +20,13 @@ const getControlStructure = async (analysisId: string) => {
 	}
 };
 
-export { controlStructureQueryKey, getControlStructure };
+const saveControlStructure = async (controlStructure: IControlStructureInsertDto) => {
+	try {
+		await http.put(CONTROL_STRUCTURES_ENDPOINT, controlStructure);
+	} catch (error) {
+		console.error(error);
+		throw new Error("Error saving control structure.");
+	}
+};
+
+export { controlStructureQueryKey, getControlStructure, saveControlStructure };

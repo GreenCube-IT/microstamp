@@ -20,6 +20,12 @@ export type {
 };
 
 export type { IControlStructureReadDto } from "./IControlStructureReadDto";
+export type {
+	IControlStructureComponentInsertDto,
+	IControlStructureConnectionInsertDto,
+	IControlStructureInsertDto,
+	IControlStructureInteractionInsertDto
+} from "./IControlStructureInsertDto";
 
 /* - - - - - - - - - - - - - - - - - - - - - - */
 // * State DTOs
