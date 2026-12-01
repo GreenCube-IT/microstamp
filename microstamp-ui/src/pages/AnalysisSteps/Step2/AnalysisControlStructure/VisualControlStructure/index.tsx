@@ -6,7 +6,7 @@ import {
 } from "@http/Step2/ControlStructures";
 import type { IComponentType } from "@interfaces/IStep2/IComponent";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import CanvasToolbar from "./components/CanvasToolbar";
 import ComponentPalette from "./components/ComponentPalette";
@@ -21,121 +21,210 @@ import "jointjs/dist/joint.min.css";
 
 interface VisualControlStructureProps {
 	analysisId: string;
+	isActive: boolean;
+	isDirty: boolean;
 	environmentIncluded: boolean;
+	onDirtyChange: (dirty: boolean) => void;
 	onEnvironmentIncludedChange: (included: boolean) => void;
+	onActionsReady: (actions: VisualControlStructureActions) => void;
+}
+
+export interface VisualControlStructureActions {
+	save: () => Promise<boolean>;
+	discard: () => Promise<boolean>;
 }
 
 function VisualControlStructure({
 	analysisId,
+	isActive,
+	isDirty,
 	environmentIncluded,
-	onEnvironmentIncludedChange
+	onDirtyChange,
+	onEnvironmentIncludedChange,
+	onActionsReady
 }: VisualControlStructureProps) {
 	const structureQuery = useQuery({
 		queryKey: controlStructureQueryKey(analysisId),
 		queryFn: async () =>
 			mapControlStructureToCanvasData(await getControlStructure(analysisId)),
+		enabled: isActive,
 		refetchOnWindowFocus: false
 	});
 
-	if (structureQuery.isPending || structureQuery.isFetching) {
+	if (structureQuery.isPending) {
 		return <p role="status">Loading control structure...</p>;
 	}
 
-	if (structureQuery.isError) {
+	if (structureQuery.isError && !structureQuery.data) {
 		const message = structureQuery.error instanceof Error
 			? structureQuery.error.message
 			: "Unknown error";
 		return <p role="alert">Could not load control structure: {message}</p>;
 	}
+	if (!structureQuery.data) return <p role="status">Loading control structure...</p>;
 
 	return (
 		<LoadedVisualControlStructure
 			analysisId={analysisId}
 			initialData={structureQuery.data}
+			isDirty={isDirty}
+			isActive={isActive}
+			onDirtyChange={onDirtyChange}
 			environmentIncluded={environmentIncluded}
 			onEnvironmentIncludedChange={onEnvironmentIncludedChange}
+			onActionsReady={onActionsReady}
+			loadError={structureQuery.isError ? structureQuery.error : null}
 		/>
 	);
 }
 
 interface LoadedVisualControlStructureProps extends Pick<
 	VisualControlStructureProps,
-	"environmentIncluded" | "onEnvironmentIncludedChange"
+	| "environmentIncluded"
+	| "onEnvironmentIncludedChange"
+	| "onDirtyChange"
+	| "onActionsReady"
+	| "isDirty"
+	| "isActive"
 > {
 	analysisId: string;
 	initialData: ReturnType<typeof mapControlStructureToCanvasData>;
+	loadError: Error | null;
 }
 
 function LoadedVisualControlStructure({
 	analysisId,
 	initialData,
+	isDirty,
+	isActive,
 	environmentIncluded,
-	onEnvironmentIncludedChange
+	onDirtyChange,
+	onEnvironmentIncludedChange,
+	onActionsReady,
+	loadError
 }: LoadedVisualControlStructureProps) {
 	const [clearConfirmationOpen, setClearConfirmationOpen] = useState(false);
 	const [isSaving, setIsSaving] = useState(false);
 	const [canonicalReloadRequired, setCanonicalReloadRequired] = useState(false);
 	const queryClient = useQueryClient();
+	const lastDataRef = useRef(initialData);
 	const editor = useVisualControlStructure({
 		environmentIncluded,
 		onEnvironmentIncludedChange,
+		onDirtyChange,
 		paperHostClassName: styles.paper_host,
 		initialData
 	});
+	useEffect(() => {
+		if (lastDataRef.current === initialData) return;
+		lastDataRef.current = initialData;
+		if (!isDirty) editor.loadSnapshot(initialData);
+	}, [initialData, isDirty]);
+
 	const clearDiagram = () => {
 		editor.clearDiagram();
 		setClearConfirmationOpen(false);
 	};
-	const handleSave = async () => {
-		if (isSaving) return;
-		setIsSaving(true);
-
-		let structureWasSaved = canonicalReloadRequired;
+	const reloadCanonicalStructure = async () => {
 		try {
-			if (!canonicalReloadRequired) {
-				const payload = mapCanvasSnapshotToControlStructureInsertDto(
-					analysisId,
-					editor.getSnapshot()
-				);
-				await saveControlStructure(payload);
-				structureWasSaved = true;
-				setCanonicalReloadRequired(true);
-				await Promise.all([
-					queryClient.invalidateQueries({ queryKey: ["analysis-components"] }),
-					queryClient.invalidateQueries({ queryKey: ["components-select-options"] }),
-					queryClient.invalidateQueries({ queryKey: ["analysis-connections"] }),
-					queryClient.invalidateQueries({
-						queryKey: ["component-dependencies-connections"]
-					})
-				]);
-			}
-
 			const canonicalData = await queryClient.fetchQuery({
 				queryKey: controlStructureQueryKey(analysisId),
 				queryFn: async () =>
 					mapControlStructureToCanvasData(await getControlStructure(analysisId)),
 				staleTime: 0
 			});
+			lastDataRef.current = canonicalData;
 			editor.loadSnapshot(canonicalData);
 			setCanonicalReloadRequired(false);
-			toast.success(
-				structureWasSaved
-					? "Control structure saved."
-					: "Control structure reloaded."
-			);
+			onDirtyChange(false);
+			return true;
 		} catch (error) {
 			console.error(error);
 			toast.error(
-				structureWasSaved
-					? "Control structure was saved, but could not be reloaded. Use Reload saved structure before saving again."
-					: error instanceof Error
-						? error.message
-						: "Error saving control structure."
+				error instanceof Error
+					? `Could not reload the saved control structure: ${error.message}`
+					: "Could not reload the saved control structure."
 			);
+			return false;
+		}
+	};
+	const handleSave = async (): Promise<boolean> => {
+		if (isSaving) return false;
+		if (canonicalReloadRequired) {
+			toast.error("Reload the saved structure before saving pending changes.");
+			return false;
+		}
+		if (editor.draft && editor.selectedItem) {
+			if (editor.validationMessage) {
+				toast.error(editor.validationMessage);
+				return false;
+			}
+			editor.applyDraft();
+		}
+		setIsSaving(true);
+
+		try {
+			const payload = mapCanvasSnapshotToControlStructureInsertDto(
+				analysisId,
+				editor.getSnapshot()
+			);
+			await saveControlStructure(payload);
+			setCanonicalReloadRequired(true);
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: ["analysis-components"] }),
+				queryClient.invalidateQueries({ queryKey: ["components-select-options"] }),
+				queryClient.invalidateQueries({ queryKey: ["analysis-connections"] }),
+				queryClient.invalidateQueries({
+					queryKey: ["component-dependencies-connections"]
+				})
+			]);
+
+			const reloaded = await reloadCanonicalStructure();
+			if (!reloaded) return false;
+			toast.success("Control structure saved.");
+			return true;
+		} catch (error) {
+			console.error(error);
+			toast.error(
+				error instanceof Error ? error.message : "Error saving control structure."
+			);
+			return false;
 		} finally {
 			setIsSaving(false);
 		}
 	};
+	const handleToolbarSave = async () => {
+		if (!canonicalReloadRequired) {
+			await handleSave();
+			return;
+		}
+		if (isSaving) return;
+		setIsSaving(true);
+		try {
+			if (await reloadCanonicalStructure()) {
+				toast.success("Saved control structure reloaded.");
+			}
+		} finally {
+			setIsSaving(false);
+		}
+	};
+	const handleDiscard = async (): Promise<boolean> => {
+		if (isSaving) return false;
+		setIsSaving(true);
+		try {
+			const reloaded = await reloadCanonicalStructure();
+			if (reloaded) toast.success("Unsaved Canvas changes discarded.");
+			return reloaded;
+		} finally {
+			setIsSaving(false);
+		}
+	};
+	useEffect(() => {
+		onActionsReady({
+			save: handleSave,
+			discard: handleDiscard
+		});
+	}, [onActionsReady, handleSave, handleDiscard]);
 
 	return (
 		<div className={styles.editor}>
@@ -153,7 +242,7 @@ function LoadedVisualControlStructure({
 					onZoomIn={editor.zoomIn}
 					onDelete={editor.deleteSelected}
 					onClear={() => setClearConfirmationOpen(true)}
-					onSave={handleSave}
+					onSave={handleToolbarSave}
 					isSaving={isSaving}
 					saveLabel={
 						canonicalReloadRequired ? "Reload saved structure" : "Save"
@@ -163,6 +252,11 @@ function LoadedVisualControlStructure({
 					<p role="alert">
 						The structure was saved, but its canonical data could not be loaded.
 						Reload it before saving again.
+					</p>
+				)}
+				{loadError && isActive && (
+					<p role="alert">
+						Could not refresh control structure: {loadError.message}
 					</p>
 				)}
 				<div

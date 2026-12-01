@@ -9,12 +9,14 @@ import { FaArrowRightLong as SolidArrowIcon } from "react-icons/fa6";
 import styles from "./ConnectionItem.module.css";
 
 interface ConnectionItemProps {
+	analysisId: string;
 	connection: IConnectionReadDto;
 	selectConnection: (connection: IConnectionReadDto) => void;
 	modalUpdateConnection: () => void;
 	modalDeleteConnection: () => void;
 }
 function ConnectionItem({
+	analysisId,
 	connection,
 	selectConnection,
 	modalDeleteConnection,
@@ -53,6 +55,7 @@ function ConnectionItem({
 				open={modalInteractionsOpen}
 				onClose={toggleModalInteractions}
 				connection={connection}
+				analysisId={analysisId}
 			/>
 		</>
 	);

@@ -6,6 +6,7 @@ import ListWrapper from "@components/Container/ListWrapper";
 import { ModalConfirm } from "@components/Modal";
 import { ModalInteraction } from "@components/Modal/ModalEntity";
 import { ModalButtons, ModalContainer, ModalHeader, ModalProps } from "@components/Modal/Templates";
+import { controlStructureQueryKey } from "@http/Step2/ControlStructures";
 import { createInteraction, deleteInteraction, updateInteraction } from "@http/Step2/Interactions";
 import {
 	IConnectionReadDto,
@@ -22,9 +23,10 @@ import { BiX as CloseIcon } from "react-icons/bi";
 import { toast } from "sonner";
 
 interface ModalInteractionsProps extends ModalProps {
+	analysisId: string;
 	connection: IConnectionReadDto;
 }
-function ModalInteractions({ open, onClose, connection }: ModalInteractionsProps) {
+function ModalInteractions({ open, onClose, connection, analysisId }: ModalInteractionsProps) {
 	const queryClient = useQueryClient();
 	const [selectedInteraction, setSelectedInteraction] = useState<IInteractionReadDto | null>(
 		null
@@ -40,6 +42,7 @@ function ModalInteractions({ open, onClose, connection }: ModalInteractionsProps
 	const { mutateAsync: requestCreateInteraction, isPending: isCreating } = useMutation({
 		mutationFn: (interaction: IInteractionInsertDto) => createInteraction(interaction),
 		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: controlStructureQueryKey(analysisId) });
 			queryClient.invalidateQueries({ queryKey: ["analysis-connections"] });
 			queryClient.invalidateQueries({ queryKey: ["component-dependencies-connections"] });
 			toast.success("Interaction created.");
@@ -69,6 +72,7 @@ function ModalInteractions({ open, onClose, connection }: ModalInteractionsProps
 		mutationFn: ({ id, interaction }: { id: string; interaction: IInteractionUpdateDto }) =>
 			updateInteraction(id, interaction),
 		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: controlStructureQueryKey(analysisId) });
 			queryClient.invalidateQueries({ queryKey: ["analysis-connections"] });
 			queryClient.invalidateQueries({ queryKey: ["component-dependencies-connections"] });
 
@@ -103,6 +107,7 @@ function ModalInteractions({ open, onClose, connection }: ModalInteractionsProps
 	const { mutateAsync: requestDeleteInteraction, isPending: isDeleting } = useMutation({
 		mutationFn: (id: string) => deleteInteraction(id),
 		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: controlStructureQueryKey(analysisId) });
 			queryClient.invalidateQueries({ queryKey: ["analysis-connections"] });
 			queryClient.invalidateQueries({ queryKey: ["component-dependencies-connections"] });
 

@@ -28,6 +28,7 @@ import type { CanvasSnapshotItem, JointCanvasApi, JointCanvasCallbacks } from ".
 interface UseVisualControlStructureOptions {
 	environmentIncluded: boolean;
 	onEnvironmentIncludedChange: (included: boolean) => void;
+	onDirtyChange: (dirty: boolean) => void;
 	paperHostClassName: string;
 	initialData: CanvasInitialData;
 }
@@ -49,6 +50,7 @@ function toComponentData(snapshot: CanvasSnapshotItem[]): ComponentData[] {
 export default function useVisualControlStructure({
 	environmentIncluded: externalEnvironmentIncluded,
 	onEnvironmentIncludedChange,
+	onDirtyChange,
 	paperHostClassName,
 	initialData
 }: UseVisualControlStructureOptions) {
@@ -87,6 +89,7 @@ export default function useVisualControlStructure({
 		onDiagramChange: snapshot => {
 			setComponents(toComponentData(snapshot));
 		},
+		onDomainChange: () => onDirtyChange(true),
 		onEnvironmentIncludedChange: included => {
 			setEnvironmentIncluded(included);
 			onEnvironmentIncludedChange(included);
@@ -109,6 +112,7 @@ export default function useVisualControlStructure({
 			onNodeMove: snapshot => callbacksRef.current?.onNodeMove(snapshot),
 			onClearSelection: () => callbacksRef.current?.onClearSelection(),
 			onDiagramChange: snapshot => callbacksRef.current?.onDiagramChange(snapshot),
+			onDomainChange: () => callbacksRef.current?.onDomainChange(),
 			onEnvironmentIncludedChange: included =>
 				callbacksRef.current?.onEnvironmentIncludedChange(included),
 			onZoomChange: value => callbacksRef.current?.onZoomChange(value)
@@ -251,10 +255,16 @@ export default function useVisualControlStructure({
 		setDraft(current => current?.kind === kind ? { ...current, ...changes } as PropertiesDraft : current);
 	};
 
-	const onComponentChange = (changes: Partial<ComponentDraft>) =>
+	const onComponentChange = (changes: Partial<ComponentDraft>) => {
+		onDirtyChange(true);
 		updateDraft("component", changes);
-	const onConnectionChange = (changes: Partial<Pick<ConnectionDraft, "code" | "style">>) =>
+	};
+	const onConnectionChange = (
+		changes: Partial<Pick<ConnectionDraft, "code" | "style">>
+	) => {
+		onDirtyChange(true);
 		updateDraft("connection", changes);
+	};
 	const updateInteraction = (
 		index: number,
 		changes: Partial<InteractionData>,
@@ -269,27 +279,37 @@ export default function useVisualControlStructure({
 						)
 			}
 		: current);
-	const onInteractionNameChange = (index: number, name: string) =>
+	const onInteractionNameChange = (index: number, name: string) => {
+		onDirtyChange(true);
 		updateInteraction(index, { name });
-	const onInteractionTypeChange = (index: number, interactionType: IInteractionType) =>
+	};
+	const onInteractionTypeChange = (index: number, interactionType: IInteractionType) => {
+		onDirtyChange(true);
 		updateInteraction(index, { interactionType });
-	const onInteractionRemove = (index: number) => updateInteraction(index, {}, true);
-	const onInteractionAdd = () => setDraft(current =>
-		current?.kind === "connection"
-			? {
-					...current,
-					interactions: [
-						...current.interactions,
-						{
-							clientId: crypto.randomUUID(),
-							code: getNextInteractionCode(current.interactions),
-							name: "",
-							interactionType: allowedInteractionTypes[0]
-						}
-					]
-				}
-			: current
-	);
+	};
+	const onInteractionRemove = (index: number) => {
+		onDirtyChange(true);
+		updateInteraction(index, {}, true);
+	};
+	const onInteractionAdd = () => {
+		onDirtyChange(true);
+		setDraft(current =>
+			current?.kind === "connection"
+				? {
+						...current,
+						interactions: [
+							...current.interactions,
+							{
+								clientId: crypto.randomUUID(),
+								code: getNextInteractionCode(current.interactions),
+								name: "",
+								interactionType: allowedInteractionTypes[0]
+							}
+						]
+					}
+				: current
+		);
+	};
 
 	return {
 		canvasContainerRef,

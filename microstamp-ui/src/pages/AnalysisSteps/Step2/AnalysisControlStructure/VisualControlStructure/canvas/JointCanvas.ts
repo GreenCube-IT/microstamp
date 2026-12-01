@@ -56,6 +56,7 @@ export interface JointCanvasCallbacks {
 	onNodeMove: (snapshot: CanvasSnapshotItem[]) => void;
 	onClearSelection: () => void;
 	onDiagramChange: (snapshot: CanvasSnapshotItem[]) => void;
+	onDomainChange: () => void;
 	onEnvironmentIncludedChange: (included: boolean) => void;
 	onZoomChange: (zoom: number) => void;
 }
@@ -264,11 +265,13 @@ export function createJointCanvas(
 		const data = getDiagramData(linkView.model);
 		if (data?.kind === "connection") callbacks.onConnect(data.connection);
 		selectCell(linkView.model);
+		callbacks.onDomainChange();
 		notifyDiagramChange();
 	});
 	paper.on("link:disconnect", linkView => {
 		normalizeConnectionInteractions(graph, linkView.model);
 		selectCell(linkView.model);
+		callbacks.onDomainChange();
 		notifyDiagramChange();
 	});
 
@@ -327,6 +330,7 @@ export function createJointCanvas(
 		if ((event.key === "Delete" || event.key === "Backspace") && selectedCell) {
 			const environmentRemoved = removeDiagramCell(graph, selectedCell);
 			if (environmentRemoved) callbacks.onEnvironmentIncludedChange(false);
+			callbacks.onDomainChange();
 			clearSelection();
 		}
 	};
@@ -381,6 +385,7 @@ export function createJointCanvas(
 			});
 			graph.addCell(component);
 			if (isEnvironment) callbacks.onEnvironmentIncludedChange(true);
+			callbacks.onDomainChange();
 			selectCell(component);
 			notifyDiagramChange();
 		},
@@ -391,6 +396,7 @@ export function createJointCanvas(
 				(data.kind === "connection" && selectedCell.isLink())
 			) {
 				updateDiagramCell(selectedCell, data);
+				callbacks.onDomainChange();
 				selectCell(selectedCell);
 				notifyDiagramChange();
 			}
@@ -398,12 +404,15 @@ export function createJointCanvas(
 		deleteSelected: () => {
 			if (!selectedCell) return;
 			if (removeDiagramCell(graph, selectedCell)) callbacks.onEnvironmentIncludedChange(false);
+			callbacks.onDomainChange();
 			clearSelection();
 			notifyDiagramChange();
 		},
 		clear: () => {
+			if (graph.getCells().length === 0) return;
 			graph.clear();
 			callbacks.onEnvironmentIncludedChange(false);
+			callbacks.onDomainChange();
 			clearSelection();
 			notifyDiagramChange();
 		},

@@ -32,6 +32,12 @@
 	}
 }
 
+.pending_changes_message {
+	color: var(--color-light-gray);
+	font-size: 1.4rem;
+	line-height: 1.5;
+}
+
 @media (max-width: 600px) {
 	.workspace {
 		min-height: 48rem;
