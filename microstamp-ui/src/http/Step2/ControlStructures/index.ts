@@ -20,9 +20,15 @@ const getControlStructure = async (analysisId: string) => {
 	}
 };
 
-const saveControlStructure = async (controlStructure: IControlStructureInsertDto) => {
+const saveControlStructure = async (
+	controlStructure: IControlStructureInsertDto
+): Promise<IControlStructureReadDto> => {
 	try {
-		await http.put(CONTROL_STRUCTURES_ENDPOINT, controlStructure);
+		const response = await http.put<IControlStructureReadDto>(
+			CONTROL_STRUCTURES_ENDPOINT,
+			controlStructure
+		);
+		return response.data;
 	} catch (error) {
 		console.error(error);
 		throw new Error("Error saving control structure.");

@@ -168,7 +168,7 @@ function LoadedVisualControlStructure({
 				analysisId,
 				editor.getSnapshot()
 			);
-			await saveControlStructure(payload);
+			const canonicalSnapshot = await saveControlStructure(payload);
 			setCanonicalReloadRequired(true);
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: ["analysis-components"] }),
@@ -179,8 +179,22 @@ function LoadedVisualControlStructure({
 				})
 			]);
 
-			const reloaded = await reloadCanonicalStructure();
-			if (!reloaded) return false;
+			try {
+				const canonicalData = mapControlStructureToCanvasData(canonicalSnapshot);
+				queryClient.setQueryData(controlStructureQueryKey(analysisId), canonicalData);
+				lastDataRef.current = canonicalData;
+				editor.loadSnapshot(canonicalData);
+				setCanonicalReloadRequired(false);
+				onDirtyChange(false);
+			} catch (error) {
+				console.error(error);
+				toast.error(
+					error instanceof Error
+						? `Structure saved, but its canonical response could not be applied: ${error.message}`
+						: "Structure saved, but its canonical response could not be applied."
+				);
+				return false;
+			}
 			toast.success("Control structure saved.");
 			return true;
 		} catch (error) {
