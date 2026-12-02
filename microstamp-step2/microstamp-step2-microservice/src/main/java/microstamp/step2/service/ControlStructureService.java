@@ -7,7 +7,7 @@ import microstamp.step2.dto.controlstructure.ControlStructureReadDto;
 import java.util.UUID;
 
 public interface ControlStructureService {
-    void saveControlStructure(ControlStructureInsertDto dto);
+    ControlStructureReadDto saveControlStructure(ControlStructureInsertDto dto);
 
     ControlStructureReadDto findByAnalysisId(UUID analysisId);
 }

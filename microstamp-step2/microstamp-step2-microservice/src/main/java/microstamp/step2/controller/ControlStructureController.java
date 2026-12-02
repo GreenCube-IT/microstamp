@@ -25,8 +25,7 @@ public class ControlStructureController {
 
     @PutMapping
     @ResponseStatus(HttpStatus.OK)
-    public void update(@Valid @RequestBody ControlStructureInsertDto dto){
-        controlStructureService.saveControlStructure(dto);
+    public ControlStructureReadDto update(@Valid @RequestBody ControlStructureInsertDto dto){
+        return controlStructureService.saveControlStructure(dto);
     }
-
 }

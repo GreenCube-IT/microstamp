@@ -34,7 +34,7 @@ public class ControlStructureServiceImpl implements ControlStructureService {
 
     @Override
     @Transactional
-    public void saveControlStructure(ControlStructureInsertDto dto) {
+    public ControlStructureReadDto saveControlStructure(ControlStructureInsertDto dto) {
         UUID analysisId = dto.getAnalysisId();
         microStampAuthClient.getAnalysisById(analysisId);
 
@@ -65,6 +65,8 @@ public class ControlStructureServiceImpl implements ControlStructureService {
         connectionSync.cleanUpRemoved(context);
         componentSync.cleanUpRemoved(context);
         environmentSync.cleanUpRemoved(context);
+
+        return buildReadDto(analysisId);
     }
 
     @Override
@@ -72,13 +74,15 @@ public class ControlStructureServiceImpl implements ControlStructureService {
     public ControlStructureReadDto findByAnalysisId(UUID analysisId) {
         microStampAuthClient.getAnalysisById(analysisId);
 
-        List<ComponentReadDto> components = componentService.findByAnalysisId(analysisId);
-        List<ConnectionReadDto> connections = connectionService.findByAnalysisId(analysisId);
+        return buildReadDto(analysisId);
+   }
+
+    private ControlStructureReadDto buildReadDto(UUID analysisId){
 
         return ControlStructureReadDto.builder()
                 .analysisId(analysisId)
-                .components(components)
-                .connections(connections)
+                .components(componentService.findByAnalysisId(analysisId))
+                .connections(connectionService.findByAnalysisId(analysisId))
                 .build();
     }
 }

@@ -7,6 +7,7 @@ import microstamp.step2.dto.component.ComponentUpdateDto;
 import microstamp.step2.dto.connection.ConnectionInsertDto;
 import microstamp.step2.dto.connection.ConnectionReadDto;
 import microstamp.step2.dto.controlstructure.ControlStructureInsertDto;
+import microstamp.step2.dto.controlstructure.ControlStructureReadDto;
 import microstamp.step2.dto.component.FacadeComponentInsertDto;
 import microstamp.step2.dto.connection.FacadeConnectionInsertDto;
 import microstamp.step2.dto.environment.EnvironmentReadDto;
@@ -1611,4 +1612,106 @@ public class ControlStructureServiceUnitTest {
         verify(componentService, never()).delete(any(UUID.class));
     }
 
+    @Test
+    @DisplayName("When saving a new structure > Return the canonical persisted structure")
+    void whenSavingNewStructureShouldReturnCanonicalPersistedStructure() {
+        UUID analysisId = UUID.randomUUID();
+        UUID sourceId = UUID.randomUUID();
+        UUID targetId = UUID.randomUUID();
+        UUID connectionId = UUID.randomUUID();
+        UUID interactionId = UUID.randomUUID();
+
+        FacadeComponentInsertDto sourceInsert = FacadeComponentInsertDto.builder()
+                .name("Controller")
+                .code("C.01")
+                .isVisible(true)
+                .border(SOLID)
+                .type(CONTROLLER)
+                .build();
+        FacadeComponentInsertDto targetInsert = FacadeComponentInsertDto.builder()
+                .name("Process")
+                .code("C.02")
+                .isVisible(true)
+                .border(SOLID)
+                .type(CONTROLLED_PROCESS)
+                .build();
+        FacadeInteractionInsertDto interactionInsert = new FacadeInteractionInsertDto(
+                null, "Start", "I.01", CONTROL_ACTION, null);
+        FacadeConnectionInsertDto connectionInsert = FacadeConnectionInsertDto.builder()
+                .code("Cn.01")
+                .sourceCode("C.01")
+                .targetCode("C.02")
+                .style(SOLID)
+                .interactions(List.of(interactionInsert))
+                .build();
+        ControlStructureInsertDto payload = ControlStructureInsertDto.builder()
+                .analysisId(analysisId)
+                .environmentIncluded(false)
+                .components(List.of(sourceInsert, targetInsert))
+                .connections(List.of(connectionInsert))
+                .build();
+
+        ComponentReadDto source = ComponentReadDto.builder()
+                .id(sourceId)
+                .name("Controller")
+                .code("C.01")
+                .isVisible(true)
+                .border(SOLID)
+                .type("Controller")
+                .build();
+        ComponentReadDto target = ComponentReadDto.builder()
+                .id(targetId)
+                .name("Process")
+                .code("C.02")
+                .isVisible(true)
+                .border(SOLID)
+                .type("Controlled_Process")
+                .build();
+        InteractionReadDto interaction = InteractionReadDto.builder()
+                .id(interactionId)
+                .name("Start")
+                .code("I.01")
+                .interactionType(CONTROL_ACTION)
+                .build();
+        ConnectionReadDto connection = ConnectionReadDto.builder()
+                .id(connectionId)
+                .code("Cn.01")
+                .source(source)
+                .target(target)
+                .style(SOLID)
+                .interactions(List.of(interaction))
+                .build();
+
+        when(componentService.findByAnalysisId(analysisId))
+                .thenReturn(List.of(source, target));
+        when(connectionService.findByAnalysisId(analysisId))
+                .thenReturn(List.of(connection));
+        when(interactionService.findByAnalysisId(analysisId)).thenReturn(List.of());
+        when(environmentService.findByAnalysisId(analysisId)).thenReturn(null);
+        when(componentService.insertAfterAnalysisValidation(any()))
+                .thenReturn(source, target);
+        when(connectionService.insertAfterAnalysisValidation(any())).thenReturn(connection);
+        when(interactionService.insert(any())).thenReturn(interaction);
+
+        ControlStructureReadDto result = service.saveControlStructure(payload);
+
+        assertEquals(analysisId, result.getAnalysisId());
+        assertEquals(List.of(source, target), result.getComponents());
+        assertEquals(List.of(connection), result.getConnections());
+        assertEquals(sourceId, result.getComponents().get(0).getId());
+        assertEquals(targetId, result.getComponents().get(1).getId());
+        assertEquals(connectionId, result.getConnections().getFirst().getId());
+        assertEquals(interactionId, result.getConnections().getFirst()
+                .getInteractions().getFirst().getId());
+
+        InOrder inOrder = inOrder(componentService, connectionService, interactionService);
+        inOrder.verify(componentService).findByAnalysisId(analysisId);
+        inOrder.verify(connectionService).findByAnalysisId(analysisId);
+        inOrder.verify(interactionService).findByAnalysisId(analysisId);
+        inOrder.verify(componentService, times(2)).insertAfterAnalysisValidation(any());
+        inOrder.verify(connectionService).insertAfterAnalysisValidation(any());
+        inOrder.verify(interactionService).insert(any());
+        inOrder.verify(componentService).findByAnalysisId(analysisId);
+        inOrder.verify(connectionService).findByAnalysisId(analysisId);
+    }
 }
