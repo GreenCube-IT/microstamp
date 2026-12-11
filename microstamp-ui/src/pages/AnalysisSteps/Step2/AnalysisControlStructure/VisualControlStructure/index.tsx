@@ -180,7 +180,10 @@ function LoadedVisualControlStructure({
 			]);
 
 			try {
-				const canonicalData = mapControlStructureToCanvasData(canonicalSnapshot);
+				const canonicalData = mapControlStructureToCanvasData(
+					canonicalSnapshot,
+					initialData.persistedLayout
+				);
 				queryClient.setQueryData(controlStructureQueryKey(analysisId), canonicalData);
 				lastDataRef.current = canonicalData;
 				editor.loadSnapshot(canonicalData);

@@ -418,7 +418,7 @@ export function createJointCanvas(
 		},
 		loadSnapshot: snapshot => {
 			const componentClientIds = new Set(
-				snapshot.components.map(({ component }) => component.clientId)
+				snapshot.components.map(({ data }) => data.component.clientId)
 			);
 			snapshot.connections.forEach(({ sourceClientId, targetClientId }) => {
 				if (!componentClientIds.has(sourceClientId) || !componentClientIds.has(targetClientId)) {
@@ -434,10 +434,10 @@ export function createJointCanvas(
 				y: (host.clientHeight / 2 - translation.ty) / scale
 			};
 			const cellsByClientId = new Map<string, joint.dia.Element>();
-			snapshot.components.forEach((data, index) => {
+			snapshot.components.forEach(({ data, position }, index) => {
 				const component = createDiagramCell(
 					data,
-					getDefaultComponentPosition(index, center, {
+					position ?? getDefaultComponentPosition(index, center, {
 						width: data.component.width,
 						height: data.component.height
 					})
@@ -449,7 +449,13 @@ export function createJointCanvas(
 				cellsByClientId.set(data.component.clientId, component);
 			});
 
-			snapshot.connections.forEach(({ data, sourceClientId, targetClientId }) => {
+			snapshot.connections.forEach(({
+				data,
+				sourceClientId,
+				targetClientId,
+				sourceAnchor,
+				targetAnchor
+			}) => {
 				const source = cellsByClientId.get(sourceClientId);
 				const target = cellsByClientId.get(targetClientId);
 				if (!source || !target) {
@@ -457,14 +463,24 @@ export function createJointCanvas(
 				}
 
 				const link = createConnectionCell(data.connection);
-				link.source({ id: String(source.id), anchor: DEFAULT_LINK_ANCHOR });
-				link.target({ id: String(target.id), anchor: DEFAULT_LINK_ANCHOR });
+				link.source({
+					id: String(source.id),
+					anchor: sourceAnchor
+						? { name: "sideRatio", args: sourceAnchor }
+						: DEFAULT_LINK_ANCHOR
+				});
+				link.target({
+					id: String(target.id),
+					anchor: targetAnchor
+						? { name: "sideRatio", args: targetAnchor }
+						: DEFAULT_LINK_ANCHOR
+				});
 				graph.addCell(link);
 			});
 
 			callbacks.onEnvironmentIncludedChange(
 				snapshot.components.some(
-					({ component }) => component.type === IComponentType.ENVIRONMENT
+					({ data }) => data.component.type === IComponentType.ENVIRONMENT
 				)
 			);
 			notifyDiagramChange();

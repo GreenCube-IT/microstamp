@@ -178,10 +178,11 @@ export function createInteractionLabels(
 					ry: 3
 				}
 			},
-			position: existingPositions.get(interaction.clientId) ?? {
-				distance,
-				offset: { x: 0, y: index % 2 === 0 ? -12 : 12 }
-			}
+			position: existingPositions.get(interaction.clientId) ??
+				interaction.labelPosition ?? {
+					distance,
+					offset: { x: 0, y: index % 2 === 0 ? -12 : 12 }
+				}
 		};
 	});
 }

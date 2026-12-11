@@ -1,6 +1,11 @@
 import type { IComponentBorder, IComponentType } from "@interfaces/IStep2/IComponent";
 import type { IConnectionStyle } from "@interfaces/IStep2/IConnection";
 import type { IInteractionType } from "@interfaces/IStep2/IInteraction/Enums";
+import type {
+	IControlStructureAnchorDto,
+	IControlStructureLayoutDto,
+	IControlStructurePositionDto
+} from "@interfaces/IStep2";
 
 export interface ComponentData {
 	kind: "component";
@@ -30,12 +35,18 @@ export interface ConnectionData {
 }
 
 export interface CanvasInitialData {
-	components: ComponentData[];
+	components: {
+		data: ComponentData;
+		position?: IControlStructurePositionDto;
+	}[];
 	connections: {
 		data: ConnectionData;
 		sourceClientId: string;
 		targetClientId: string;
+		sourceAnchor?: IControlStructureAnchorDto;
+		targetAnchor?: IControlStructureAnchorDto;
 	}[];
+	persistedLayout?: IControlStructureLayoutDto;
 }
 
 export interface InteractionData {
@@ -44,6 +55,10 @@ export interface InteractionData {
 	code: string;
 	name: string;
 	interactionType: IInteractionType;
+	labelPosition?: {
+		distance: number;
+		offset: IControlStructurePositionDto;
+	};
 }
 
 export type DiagramData = ComponentData | ConnectionData;

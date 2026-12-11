@@ -19,7 +19,15 @@ export type {
 	IComponentUpdateDto
 };
 
-export type { IControlStructureReadDto } from "./IControlStructureReadDto";
+export type {
+	IControlStructureAnchorDto,
+	IControlStructureComponentLayoutDto,
+	IControlStructureConnectionLayoutDto,
+	IControlStructureInteractionLayoutDto,
+	IControlStructureLayoutDto,
+	IControlStructurePositionDto,
+	IControlStructureReadDto
+} from "./IControlStructureReadDto";
 export type {
 	IControlStructureComponentInsertDto,
 	IControlStructureConnectionInsertDto,

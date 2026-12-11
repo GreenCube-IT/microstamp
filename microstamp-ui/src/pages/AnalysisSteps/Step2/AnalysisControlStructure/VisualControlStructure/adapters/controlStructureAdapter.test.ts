@@ -7,6 +7,7 @@ import {
 	DEFAULT_LINK_ANCHOR,
 	getDefaultComponentPosition
 } from "../canvas/layoutDefaults";
+import { DEFAULT_COMPONENT_SIZE } from "../canvas/visualConstants";
 import type { CanvasSnapshotItem } from "../canvas/JointCanvas";
 import { getBorderDashArray } from "../canvas/shapes";
 import {
@@ -69,14 +70,23 @@ describe("mapControlStructureToCanvasData", () => {
 		const result = mapControlStructureToCanvasData(snapshot);
 
 		expect(result.components).toHaveLength(3);
-		expect(result.components[0].component).toMatchObject({
+		expect(result.components[0]).toMatchObject({
+			data: {
+				component: {
+					width: DEFAULT_COMPONENT_SIZE.width,
+					height: DEFAULT_COMPONENT_SIZE.height
+				}
+			}
+		});
+		expect(result.components[0].position).toBeUndefined();
+		expect(result.components[0].data.component).toMatchObject({
 			backendId: "controller-1",
 			clientId: "controller-1",
 			type: IComponentType.CONTROLLER,
 			border: IComponentBorder.SOLID,
 			fatherClientId: null
 		});
-		expect(result.components[1].component).toMatchObject({
+		expect(result.components[1].data.component).toMatchObject({
 			backendId: "process-1",
 			clientId: "process-1",
 			type: IComponentType.CONTROLLED_PROCESS,
@@ -84,12 +94,13 @@ describe("mapControlStructureToCanvasData", () => {
 			fatherClientId: "controller-1",
 			isVisible: false
 		});
-		expect(result.components[2].component.type).toBe(IComponentType.ENVIRONMENT);
-		expect(result.components[2].component.fatherClientId).toBeNull();
+		expect(result.components[2].data.component.type).toBe(IComponentType.ENVIRONMENT);
+		expect(result.components[2].data.component.fatherClientId).toBeNull();
 		expect(result.connections[0]).toMatchObject({
 			sourceClientId: "environment-1",
 			targetClientId: "process-1",
 			data: {
+				kind: "connection",
 				connection: {
 					backendId: "connection-1",
 					clientId: "connection-1",
@@ -104,6 +115,143 @@ describe("mapControlStructureToCanvasData", () => {
 				}
 			}
 		});
+	});
+
+	it("hydrates saved layout by backend IDs and ignores stale layout references", () => {
+		const snapshot: IControlStructureReadDto = {
+			analysisId: "analysis-1",
+			components: [
+				{
+					id: "component-1",
+					name: "Controller",
+					code: "C.01",
+					isVisible: true,
+					father: null,
+					border: IComponentBorder.SOLID,
+					type: "Controller"
+				},
+				{
+					id: "component-2",
+					name: "Process",
+					code: "P.01",
+					isVisible: true,
+					father: null,
+					border: IComponentBorder.SOLID,
+					type: "ControlledProcess"
+				}
+			],
+			connections: [
+				{
+					id: "connection-1",
+					code: "Cn.01",
+					source: { id: "component-1" },
+					target: { id: "component-2" },
+					style: IConnectionStyle.SOLID,
+					interactions: [{
+						id: "interaction-1",
+						name: "Action",
+						code: "A.01",
+						interactionType: IInteractionType.CONTROL_ACTION
+					}]
+				}
+			],
+			layout: {
+				schemaVersion: 1,
+				componentLayouts: [
+					{
+						componentId: "component-1",
+						position: { x: 120, y: 240 },
+						dimensions: { width: 280, height: 140 }
+					},
+					{
+						componentId: "removed-component",
+						position: { x: 1, y: 2 },
+						dimensions: { width: 30, height: 40 }
+					}
+				],
+				connectionLayouts: [
+					{
+						connectionId: "connection-1",
+						sourceAnchor: { side: "left", ratio: 0.25 },
+						targetAnchor: { side: "bottom", ratio: 0.75 }
+					},
+					{
+						connectionId: "removed-connection",
+						sourceAnchor: { side: "top", ratio: 0.5 },
+						targetAnchor: { side: "top", ratio: 0.5 }
+					}
+				],
+				interactionLayouts: [
+					{
+						interactionId: "interaction-1",
+						distance: 0.4,
+						layoutOffset: { x: 8, y: -6 }
+					},
+					{
+						interactionId: "removed-interaction",
+						distance: 0.5,
+						layoutOffset: { x: 0, y: 0 }
+					}
+				]
+			}
+		};
+		const savedLayout = snapshot.layout;
+		if (!savedLayout) throw new Error("Expected fixture layout.");
+
+		const result = mapControlStructureToCanvasData(snapshot);
+
+		expect(result.components[0]).toMatchObject({
+			position: { x: 120, y: 240 },
+			data: { component: { width: 280, height: 140 } }
+		});
+		expect(result.components[1]).toMatchObject({
+			data: {
+				component: {
+					width: DEFAULT_COMPONENT_SIZE.width,
+					height: DEFAULT_COMPONENT_SIZE.height
+				}
+			}
+		});
+		expect(result.connections[0]).toMatchObject({
+			sourceAnchor: { side: "left", ratio: 0.25 },
+			targetAnchor: { side: "bottom", ratio: 0.75 },
+			data: {
+				connection: {
+					interactions: [{
+						labelPosition: {
+							distance: 0.4,
+							offset: { x: 8, y: -6 }
+						}
+					}]
+				}
+			}
+		});
+		expect(result.persistedLayout).toEqual({
+			...savedLayout,
+			componentLayouts: [savedLayout.componentLayouts[0]],
+			connectionLayouts: [savedLayout.connectionLayouts[0]],
+			interactionLayouts: [savedLayout.interactionLayouts[0]]
+		});
+
+		const canonicalResult = mapControlStructureToCanvasData(
+			{ ...snapshot, layout: null },
+			result.persistedLayout
+		);
+		expect(canonicalResult.components[0].position).toEqual({ x: 120, y: 240 });
+	});
+
+	it("rejects layout versions the editor does not support", () => {
+		expect(() => mapControlStructureToCanvasData({
+			analysisId: "analysis-1",
+			components: [],
+			connections: [],
+			layout: {
+				schemaVersion: 2,
+				componentLayouts: [],
+				connectionLayouts: [],
+				interactionLayouts: []
+			}
+		})).toThrow("Unsupported control structure layout schema version: 2");
 	});
 
 	it("maps a valid empty structure to an empty editor snapshot", () => {

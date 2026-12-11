@@ -3,11 +3,13 @@ import type {
 	IControlStructureComponentInsertDto,
 	IControlStructureConnectionInsertDto,
 	IControlStructureInsertDto,
+	IControlStructureLayoutDto,
 	IControlStructureReadDto
 } from "@interfaces/IStep2";
 import type { CanvasInitialData, ComponentData, ConnectionData } from "../domain/types";
 import type { CanvasSnapshotItem } from "../canvas/JointCanvas";
 import { DEFAULT_COMPONENT_SIZE } from "../canvas/visualConstants";
+import { SUPPORTED_LAYOUT_SCHEMA_VERSION } from "../domain/constants";
 
 function mapComponentType(type: string): IComponentType {
 	switch (type) {
@@ -62,30 +64,83 @@ function getSnapshotComponent(
 }
 
 export function mapControlStructureToCanvasData(
-	snapshot: IControlStructureReadDto
+	snapshot: IControlStructureReadDto,
+	preservedLayout?: IControlStructureLayoutDto
 ): CanvasInitialData {
+	const layout = snapshot.layout ?? preservedLayout;
+	if (layout && layout.schemaVersion !== SUPPORTED_LAYOUT_SCHEMA_VERSION) {
+		throw new Error(
+			`Unsupported control structure layout schema version: ${layout.schemaVersion}.`
+		);
+	}
+
 	const componentIds = new Set(snapshot.components.map(component => component.id));
-	const components: ComponentData[] = snapshot.components.map(component => ({
-		kind: "component",
-		component: {
-			backendId: component.id,
-			clientId: component.id,
-			name: component.name,
-			code: component.code,
-			type: mapComponentType(component.type),
-			border: mapComponentBorder(component.border),
-			fatherClientId: component.father
-				? requireComponentId(component.father.id, componentIds, "parent")
-				: null,
-			isVisible: component.isVisible,
-			width: DEFAULT_COMPONENT_SIZE.width,
-			height: DEFAULT_COMPONENT_SIZE.height
-		}
-	}));
+	const connectionIds = new Set(snapshot.connections.map(connection => connection.id));
+	const interactionIds = new Set(
+		snapshot.connections.flatMap(connection =>
+			(connection.interactions ?? []).map(interaction => interaction.id)
+		)
+	);
+	const projectedLayout = layout
+		? {
+				...layout,
+				componentLayouts: layout.componentLayouts.filter(({ componentId }) =>
+					componentIds.has(componentId)
+				),
+				connectionLayouts: layout.connectionLayouts.filter(({ connectionId }) =>
+					connectionIds.has(connectionId)
+				),
+				interactionLayouts: layout.interactionLayouts.filter(({ interactionId }) =>
+					interactionIds.has(interactionId)
+				)
+			}
+		: undefined;
+	const componentLayouts = new Map(
+		(projectedLayout?.componentLayouts ?? []).map(componentLayout => [
+			componentLayout.componentId,
+			componentLayout
+		])
+	);
+	const connectionLayouts = new Map(
+		(projectedLayout?.connectionLayouts ?? []).map(connectionLayout => [
+			connectionLayout.connectionId,
+			connectionLayout
+		])
+	);
+	const interactionLayouts = new Map(
+		(projectedLayout?.interactionLayouts ?? []).map(interactionLayout => [
+			interactionLayout.interactionId,
+			interactionLayout
+		])
+	);
+	const components = snapshot.components.map(component => {
+		const componentLayout = componentLayouts.get(component.id);
+		return {
+			data: {
+				kind: "component" as const,
+				component: {
+					backendId: component.id,
+					clientId: component.id,
+					name: component.name,
+					code: component.code,
+					type: mapComponentType(component.type),
+					border: mapComponentBorder(component.border),
+					fatherClientId: component.father
+						? requireComponentId(component.father.id, componentIds, "parent")
+						: null,
+					isVisible: component.isVisible,
+					width: componentLayout?.dimensions.width ?? DEFAULT_COMPONENT_SIZE.width,
+					height: componentLayout?.dimensions.height ?? DEFAULT_COMPONENT_SIZE.height
+				}
+			},
+			position: componentLayout?.position
+		};
+	});
 
 	const connections = snapshot.connections.map(connection => {
 		requireComponentId(connection.source.id, componentIds, "source");
 		requireComponentId(connection.target.id, componentIds, "target");
+		const connectionLayout = connectionLayouts.get(connection.id);
 
 		const data: ConnectionData = {
 			kind: "connection",
@@ -94,24 +149,39 @@ export function mapControlStructureToCanvasData(
 				clientId: connection.id,
 				code: connection.code,
 				style: connection.style,
-				interactions: (connection.interactions ?? []).map(interaction => ({
-					backendId: interaction.id,
-					clientId: interaction.id,
-					code: interaction.code,
-					name: interaction.name,
-					interactionType: interaction.interactionType
-				}))
+				interactions: (connection.interactions ?? []).map(interaction => {
+					const interactionLayout = interactionLayouts.get(interaction.id);
+					return {
+						backendId: interaction.id,
+						clientId: interaction.id,
+						code: interaction.code,
+						name: interaction.name,
+						interactionType: interaction.interactionType,
+						labelPosition: interactionLayout
+							? {
+									distance: interactionLayout.distance,
+									offset: interactionLayout.layoutOffset
+								}
+							: undefined
+					};
+				})
 			}
 		};
 
 		return {
 			data,
 			sourceClientId: connection.source.id,
-			targetClientId: connection.target.id
+			targetClientId: connection.target.id,
+			sourceAnchor: connectionLayout?.sourceAnchor,
+			targetAnchor: connectionLayout?.targetAnchor
 		};
 	});
 
-	return { components, connections };
+	return {
+		components,
+		connections,
+		...(projectedLayout ? { persistedLayout: projectedLayout } : {})
+	};
 }
 
 export function mapCanvasSnapshotToControlStructureInsertDto(
