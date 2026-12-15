@@ -37,16 +37,14 @@ public class ControlStructureContext {
 
     public ControlStructureContext(
             ControlStructureInsertDto dto,
-            List<ComponentReadDto> dbComponents,
-            List<ConnectionReadDto> dbConnections,
-            List<InteractionReadDto> dbInteractions) {
+            DatabaseDomainElements dbState) {
         this.analysisId = dto.getAnalysisId();
 
         this.environmentIncluded = dto.isEnvironmentIncluded();
 
-        this.dbInteractions = dbInteractions;
-        this.dbConnections = dbConnections;
-        this.dbComponents = dbComponents;
+        this.dbInteractions = dbState.getDbInteractions();
+        this.dbConnections = dbState.getDbConnections();
+        this.dbComponents = dbState.getDbComponents();
 
         fillConnectionByIdMap();
         fillComponentByIdMap();

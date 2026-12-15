@@ -12,6 +12,7 @@ import microstamp.step2.layout.ComponentLayout;
 import microstamp.step2.layout.ConnectionLayout;
 import microstamp.step2.layout.ControlStructureLayoutDocument;
 import microstamp.step2.layout.InteractionLayout;
+import microstamp.step2.mapper.ControlStructureLayoutMapper;
 import microstamp.step2.service.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -46,12 +47,10 @@ public class ControlStructureServiceImpl implements ControlStructureService {
         UUID analysisId = dto.getAnalysisId();
         microStampAuthClient.getAnalysisById(analysisId);
 
-        List<ComponentReadDto> dbComponents = componentService.findByAnalysisId(analysisId);
-        List<ConnectionReadDto> dbConnections = connectionService.findByAnalysisId(analysisId);
-        List<InteractionReadDto> dbInteractions = interactionService.findByAnalysisId(analysisId);
+        DatabaseDomainElements dbElements = getDbElements(analysisId);
 
         ControlStructureContext context = new ControlStructureContext(
-                dto, dbComponents, dbConnections, dbInteractions);
+                dto, dbElements);
 
         ComponentStructureSync componentSync = new ComponentStructureSync(componentService);
         EnvironmentStructureSync environmentSync = new EnvironmentStructureSync(environmentService);
@@ -86,41 +85,53 @@ public class ControlStructureServiceImpl implements ControlStructureService {
     public ControlStructureReadDto findByAnalysisId(UUID analysisId) {
         microStampAuthClient.getAnalysisById(analysisId);
 
+        DatabaseDomainElements dbElements = getDbElements(analysisId);
+        ControlStructureLayout layout = controlStructureLayoutService.findByAnalysisId(analysisId);
+
+        if(layout == null || layout.getLayoutDocument() == null)
+            return buildReadDto(analysisId, dbElements.getDbComponents(), dbElements.getDbConnections(), null);
+
+        ControlStructureLayoutDocument dbDocument = layout.getLayoutDocument();
+        ControlStructureLayoutDocument validDocument = filterDocument(dbElements, dbDocument);
+
+        LayoutDto layoutDto = ControlStructureLayoutMapper.toLayoutDto(validDocument);
+
+        return buildReadDto(analysisId, dbElements.getDbComponents(), dbElements.getDbConnections(), layoutDto);
+    }
+
+    private DatabaseDomainElements getDbElements(UUID analysisId) {
         List<ComponentReadDto> dbComponents = componentService.findByAnalysisId(analysisId);
         List<ConnectionReadDto> dbConnections = connectionService.findByAnalysisId(analysisId);
         List<InteractionReadDto> dbInteractions = interactionService.findByAnalysisId(analysisId);
 
-        ControlStructureLayout layout = controlStructureLayoutService.findByAnalysisId(analysisId);
-
-        if(layout == null || layout.getLayoutDocument() == null)
-            return buildReadDto(analysisId, dbComponents, dbConnections, null);
-
-        ControlStructureLayoutDocument document = layout.getLayoutDocument();
-        List<ComponentLayout> componentLayouts = new ArrayList<>(
-                document.getComponentLayouts() == null
-                        ? Collections.emptyList()
-                        : document.getComponentLayouts());
-        List<ConnectionLayout> connectionLayouts = new ArrayList<>(
-                document.getConnectionLayouts() == null
-                        ? Collections.emptyList()
-                        : document.getConnectionLayouts());
-        List<InteractionLayout> interactionLayouts = new ArrayList<>(
-                document.getInteractionLayouts() == null
-                        ? Collections.emptyList()
-                        : document.getInteractionLayouts());
-
-        LayoutDto layoutDto = LayoutDto.builder()
-                .schemaVersion(document.getSchemaVersion())
-                .componentLayouts(componentLayouts)
-                .connectionLayouts(connectionLayouts)
-                .interactionLayouts(interactionLayouts)
+        return DatabaseDomainElements.builder()
+                .dbComponents(dbComponents)
+                .dbConnections(dbConnections)
+                .dbInteractions(dbInteractions)
                 .build();
+    }
 
-        layoutDto.setComponentLayouts(getValidComponentLayouts(dbComponents, componentLayouts));
-        layoutDto.setConnectionLayouts(getValidConnectionLayouts(dbConnections, connectionLayouts));
-        layoutDto.setInteractionLayouts(getValidInteractionLayouts(dbInteractions, interactionLayouts));
+    private ControlStructureLayoutDocument filterDocument (DatabaseDomainElements dbElements, ControlStructureLayoutDocument dbDocument) {
 
-        return buildReadDto(analysisId, dbComponents, dbConnections, layoutDto);
+        List<ComponentLayout> componentLayouts = new ArrayList<>(
+                dbDocument.getComponentLayouts() == null
+                        ? Collections.emptyList()
+                        : dbDocument.getComponentLayouts());
+        List<ConnectionLayout> connectionLayouts = new ArrayList<>(
+                dbDocument.getConnectionLayouts() == null
+                        ? Collections.emptyList()
+                        : dbDocument.getConnectionLayouts());
+        List<InteractionLayout> interactionLayouts = new ArrayList<>(
+                dbDocument.getInteractionLayouts() == null
+                        ? Collections.emptyList()
+                        : dbDocument.getInteractionLayouts());
+
+        return  ControlStructureLayoutDocument.builder()
+                .schemaVersion(dbDocument.getSchemaVersion())
+                .componentLayouts(getValidComponentLayouts(dbElements.getDbComponents(), componentLayouts))
+                .connectionLayouts(getValidConnectionLayouts(dbElements.getDbConnections(), connectionLayouts))
+                .interactionLayouts(getValidInteractionLayouts(dbElements.getDbInteractions(), interactionLayouts))
+                .build();
     }
 
     private List<ComponentLayout> getValidComponentLayouts (
