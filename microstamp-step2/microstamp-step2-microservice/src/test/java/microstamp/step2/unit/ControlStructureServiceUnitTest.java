@@ -13,9 +13,15 @@ import microstamp.step2.dto.connection.FacadeConnectionInsertDto;
 import microstamp.step2.dto.environment.EnvironmentReadDto;
 import microstamp.step2.dto.interaction.FacadeInteractionInsertDto;
 import microstamp.step2.dto.interaction.InteractionReadDto;
+import microstamp.step2.dto.layout.LayoutDocumentDto;
+import microstamp.step2.exception.Step2InvalidLayoutException;
 import microstamp.step2.exception.Step2NotFoundException;
+import microstamp.step2.layout.ComponentLayout;
+import microstamp.step2.layout.ConnectionLayout;
+import microstamp.step2.layout.InteractionLayout;
 import microstamp.step2.service.ComponentService;
 import microstamp.step2.service.ConnectionService;
+import microstamp.step2.service.ControlStructureLayoutService;
 import microstamp.step2.service.EnvironmentService;
 import microstamp.step2.service.InteractionService;
 import microstamp.step2.service.impl.ControlStructureServiceImpl;
@@ -59,6 +65,9 @@ public class ControlStructureServiceUnitTest {
 
     @Mock
     private EnvironmentService environmentService;
+
+    @Mock
+    private ControlStructureLayoutService controlStructureLayoutService;
 
     @Test
     @DisplayName("When analysis is not found > Throw an exception")
@@ -1713,5 +1722,53 @@ public class ControlStructureServiceUnitTest {
         inOrder.verify(interactionService).insert(any());
         inOrder.verify(componentService).findByAnalysisId(analysisId);
         inOrder.verify(connectionService).findByAnalysisId(analysisId);
+    }
+
+    @Test
+    void rejectsLayoutReferencesToComponentsOutsideTheAnalysis() {
+        ComponentLayout componentLayout = new ComponentLayout();
+        componentLayout.setComponentId(UUID.randomUUID());
+
+        assertInvalidLayout(new LayoutDocumentDto(
+                1, List.of(componentLayout), List.of(), List.of()));
+    }
+
+    @Test
+    void rejectsLayoutReferencesToConnectionsOutsideTheAnalysis() {
+        ConnectionLayout connectionLayout = new ConnectionLayout(
+                UUID.randomUUID(), null, null);
+
+        assertInvalidLayout(new LayoutDocumentDto(
+                1, List.of(), List.of(connectionLayout), List.of()));
+    }
+
+    @Test
+    void rejectsLayoutReferencesToInteractionsOutsideTheAnalysis() {
+        InteractionLayout interactionLayout = new InteractionLayout(
+                UUID.randomUUID(), 0.5, null);
+
+        assertInvalidLayout(new LayoutDocumentDto(
+                1, List.of(), List.of(), List.of(interactionLayout)));
+    }
+
+    private void assertInvalidLayout(LayoutDocumentDto layout) {
+        UUID analysisId = UUID.randomUUID();
+        ControlStructureInsertDto payload = ControlStructureInsertDto.builder()
+                .analysisId(analysisId)
+                .environmentIncluded(false)
+                .components(List.of())
+                .connections(List.of())
+                .layout(layout)
+                .build();
+
+        when(componentService.findByAnalysisId(analysisId)).thenReturn(List.of());
+        when(connectionService.findByAnalysisId(analysisId)).thenReturn(List.of());
+        when(interactionService.findByAnalysisId(analysisId)).thenReturn(List.of());
+        when(environmentService.findByAnalysisId(analysisId)).thenReturn(null);
+
+        assertThrows(Step2InvalidLayoutException.class,
+                () -> service.saveControlStructure(payload));
+        verify(controlStructureLayoutService, never())
+                .insert(eq(analysisId), any(LayoutDocumentDto.class));
     }
 }

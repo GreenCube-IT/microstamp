@@ -12,7 +12,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class LayoutDto {
+public class LayoutDocumentDto {
     private int schemaVersion;
     private List<ComponentLayout> componentLayouts;
     private List<ConnectionLayout> connectionLayouts;

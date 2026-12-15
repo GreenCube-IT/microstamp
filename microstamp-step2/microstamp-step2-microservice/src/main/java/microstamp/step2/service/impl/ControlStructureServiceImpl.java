@@ -6,8 +6,8 @@ import microstamp.step2.dto.connection.ConnectionReadDto;
 import microstamp.step2.dto.controlstructure.ControlStructureInsertDto;
 import microstamp.step2.dto.controlstructure.ControlStructureReadDto;
 import microstamp.step2.dto.interaction.InteractionReadDto;
-import microstamp.step2.dto.layout.LayoutDto;
-import microstamp.step2.entity.ControlStructureLayout;
+import microstamp.step2.dto.layout.LayoutDocumentDto;
+import microstamp.step2.exception.Step2InvalidLayoutException;
 import microstamp.step2.layout.ComponentLayout;
 import microstamp.step2.layout.ConnectionLayout;
 import microstamp.step2.layout.ControlStructureLayoutDocument;
@@ -73,11 +73,17 @@ public class ControlStructureServiceImpl implements ControlStructureService {
         componentSync.cleanUpRemoved(context);
         environmentSync.cleanUpRemoved(context);
 
+        if (dto.getLayout() != null) {
+            DatabaseDomainElements synchronizedElements = getDbElements(analysisId);
+            validateLayoutReferences(dto.getLayout(), synchronizedElements);
+            controlStructureLayoutService.insert(analysisId, dto.getLayout());
+        }
+
         return buildReadDto(
                 analysisId,
                 componentService.findByAnalysisId(analysisId),
                 connectionService.findByAnalysisId(analysisId),
-                null);
+                controlStructureLayoutService.findByAnalysisId(analysisId));
     }
 
     @Override
@@ -86,17 +92,15 @@ public class ControlStructureServiceImpl implements ControlStructureService {
         microStampAuthClient.getAnalysisById(analysisId);
 
         DatabaseDomainElements dbElements = getDbElements(analysisId);
-        ControlStructureLayout layout = controlStructureLayoutService.findByAnalysisId(analysisId);
+        LayoutDocumentDto dbLayoutDocument = controlStructureLayoutService.findByAnalysisId(analysisId);
 
-        if(layout == null || layout.getLayoutDocument() == null)
+        if(dbLayoutDocument == null)
             return buildReadDto(analysisId, dbElements.getDbComponents(), dbElements.getDbConnections(), null);
 
-        ControlStructureLayoutDocument dbDocument = layout.getLayoutDocument();
-        ControlStructureLayoutDocument validDocument = filterDocument(dbElements, dbDocument);
+        ControlStructureLayoutDocument validDocument = filterDocument(dbElements, dbLayoutDocument);
+        LayoutDocumentDto validDocumentDto = ControlStructureLayoutMapper.toLayoutDto(validDocument);
 
-        LayoutDto layoutDto = ControlStructureLayoutMapper.toLayoutDto(validDocument);
-
-        return buildReadDto(analysisId, dbElements.getDbComponents(), dbElements.getDbConnections(), layoutDto);
+        return buildReadDto(analysisId, dbElements.getDbComponents(), dbElements.getDbConnections(), validDocumentDto);
     }
 
     private DatabaseDomainElements getDbElements(UUID analysisId) {
@@ -111,7 +115,59 @@ public class ControlStructureServiceImpl implements ControlStructureService {
                 .build();
     }
 
-    private ControlStructureLayoutDocument filterDocument (DatabaseDomainElements dbElements, ControlStructureLayoutDocument dbDocument) {
+    private void validateLayoutReferences(
+            LayoutDocumentDto layout,
+            DatabaseDomainElements domainElements) {
+        Set<UUID> componentIds = new HashSet<>();
+        for (ComponentReadDto component : domainElements.getDbComponents()) {
+            componentIds.add(component.getId());
+        }
+
+        Set<UUID> connectionIds = new HashSet<>();
+        for (ConnectionReadDto connection : domainElements.getDbConnections()) {
+            connectionIds.add(connection.getId());
+        }
+
+        Set<UUID> interactionIds = new HashSet<>();
+        for (InteractionReadDto interaction : domainElements.getDbInteractions()) {
+            interactionIds.add(interaction.getId());
+        }
+
+        if (layout.getComponentLayouts() != null) {
+            for (ComponentLayout componentLayout : layout.getComponentLayouts()) {
+                if (componentLayout == null
+                        || componentLayout.getComponentId() == null
+                        || !componentIds.contains(componentLayout.getComponentId())) {
+                    throw new Step2InvalidLayoutException(
+                            "Layout references a component outside the submitted analysis");
+                }
+            }
+        }
+
+        if (layout.getConnectionLayouts() != null) {
+            for (ConnectionLayout connectionLayout : layout.getConnectionLayouts()) {
+                if (connectionLayout == null
+                        || connectionLayout.getConnectionId() == null
+                        || !connectionIds.contains(connectionLayout.getConnectionId())) {
+                    throw new Step2InvalidLayoutException(
+                            "Layout references a connection outside the submitted analysis");
+                }
+            }
+        }
+
+        if (layout.getInteractionLayouts() != null) {
+            for (InteractionLayout interactionLayout : layout.getInteractionLayouts()) {
+                if (interactionLayout == null
+                        || interactionLayout.getInteractionId() == null
+                        || !interactionIds.contains(interactionLayout.getInteractionId())) {
+                    throw new Step2InvalidLayoutException(
+                            "Layout references an interaction outside the submitted analysis");
+                }
+            }
+        }
+    }
+
+    private ControlStructureLayoutDocument filterDocument (DatabaseDomainElements dbElements, LayoutDocumentDto dbDocument) {
 
         List<ComponentLayout> componentLayouts = new ArrayList<>(
                 dbDocument.getComponentLayouts() == null
@@ -195,7 +251,7 @@ public class ControlStructureServiceImpl implements ControlStructureService {
             UUID analysisId,
             List<ComponentReadDto> components,
             List<ConnectionReadDto> connections,
-            LayoutDto layout){
+            LayoutDocumentDto layout){
 
         return ControlStructureReadDto.builder()
                 .analysisId(analysisId)

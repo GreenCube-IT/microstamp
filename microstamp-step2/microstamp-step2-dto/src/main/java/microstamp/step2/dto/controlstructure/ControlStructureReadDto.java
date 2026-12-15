@@ -3,7 +3,7 @@ package microstamp.step2.dto.controlstructure;
 import lombok.*;
 import microstamp.step2.dto.component.ComponentReadDto;
 import microstamp.step2.dto.connection.ConnectionReadDto;
-import microstamp.step2.dto.layout.LayoutDto;
+import microstamp.step2.dto.layout.LayoutDocumentDto;
 
 import java.util.List;
 import java.util.UUID;
@@ -21,5 +21,5 @@ public class ControlStructureReadDto {
 
     private List<ConnectionReadDto> connections;
 
-    private LayoutDto layout;
+    private LayoutDocumentDto layout;
 }

@@ -6,7 +6,6 @@ import microstamp.step2.dto.connection.ConnectionReadDto;
 import microstamp.step2.dto.controlstructure.ControlStructureReadDto;
 import microstamp.step2.dto.interaction.InteractionReadDto;
 import microstamp.step2.exception.Step2NotFoundException;
-import microstamp.step2.entity.ControlStructureLayout;
 import microstamp.step2.layout.Anchor;
 import microstamp.step2.layout.ComponentLayout;
 import microstamp.step2.layout.ConnectionLayout;
@@ -14,6 +13,7 @@ import microstamp.step2.layout.ControlStructureLayoutDocument;
 import microstamp.step2.layout.Dimensions;
 import microstamp.step2.layout.InteractionLayout;
 import microstamp.step2.layout.Position;
+import microstamp.step2.mapper.ControlStructureLayoutMapper;
 import microstamp.step2.service.ComponentService;
 import microstamp.step2.service.ConnectionService;
 import microstamp.step2.service.ControlStructureLayoutService;
@@ -79,12 +79,10 @@ class ControlStructureReadServiceUnitTest {
     @Test
     void returnsNullLayoutWhenStoredLayoutDocumentIsNull() {
         UUID analysisId = UUID.randomUUID();
-        ControlStructureLayout storedLayout = new ControlStructureLayout();
-        storedLayout.setAnalysisId(analysisId);
 
         when(componentService.findByAnalysisId(analysisId)).thenReturn(List.of());
         when(connectionService.findByAnalysisId(analysisId)).thenReturn(List.of());
-        when(controlStructureLayoutService.findByAnalysisId(analysisId)).thenReturn(storedLayout);
+        when(controlStructureLayoutService.findByAnalysisId(analysisId)).thenReturn(null);
 
         ControlStructureReadDto result = service.findByAnalysisId(analysisId);
 
@@ -101,14 +99,12 @@ class ControlStructureReadServiceUnitTest {
                 List.of(),
                 List.of(),
                 List.of());
-        ControlStructureLayout storedLayout = new ControlStructureLayout();
-        storedLayout.setAnalysisId(analysisId);
-        storedLayout.setLayoutDocument(document);
 
         when(componentService.findByAnalysisId(analysisId)).thenReturn(List.of());
         when(connectionService.findByAnalysisId(analysisId)).thenReturn(List.of());
         when(interactionService.findByAnalysisId(analysisId)).thenReturn(List.of());
-        when(controlStructureLayoutService.findByAnalysisId(analysisId)).thenReturn(storedLayout);
+        when(controlStructureLayoutService.findByAnalysisId(analysisId))
+                .thenReturn(ControlStructureLayoutMapper.toLayoutDto(document));
 
         ControlStructureReadDto result = service.findByAnalysisId(analysisId);
 
@@ -251,14 +247,12 @@ class ControlStructureReadServiceUnitTest {
                 List.of(validComponentLayout, staleComponentLayout),
                 List.of(validConnectionLayout, staleConnectionLayout),
                 List.of(validInteractionLayout, staleInteractionLayout));
-        ControlStructureLayout storedLayout = new ControlStructureLayout();
-        storedLayout.setAnalysisId(analysisId);
-        storedLayout.setLayoutDocument(document);
 
         when(componentService.findByAnalysisId(analysisId)).thenReturn(List.of(source, target));
         when(connectionService.findByAnalysisId(analysisId)).thenReturn(List.of(connection));
         when(interactionService.findByAnalysisId(analysisId)).thenReturn(List.of(interaction));
-        when(controlStructureLayoutService.findByAnalysisId(analysisId)).thenReturn(storedLayout);
+        when(controlStructureLayoutService.findByAnalysisId(analysisId))
+                .thenReturn(ControlStructureLayoutMapper.toLayoutDto(document));
 
         ControlStructureReadDto result = service.findByAnalysisId(analysisId);
 
