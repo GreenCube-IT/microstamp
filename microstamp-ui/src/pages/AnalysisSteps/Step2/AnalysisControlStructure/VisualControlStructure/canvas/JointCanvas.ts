@@ -25,6 +25,7 @@ import type {
 	DiagramData,
 	InteractionData
 } from "../domain/types";
+import type { IControlStructureAnchorDto } from "@interfaces/IStep2";
 import {
 	CANVAS_BACKGROUND_COLOR,
 	CANVAS_GRID_COLOR,
@@ -45,6 +46,8 @@ export interface CanvasSnapshotItem {
 	data: DiagramData;
 	position?: { x: number; y: number };
 	size?: { width: number; height: number };
+	sourceAnchor?: IControlStructureAnchorDto;
+	targetAnchor?: IControlStructureAnchorDto;
 	sourceClientId?: string | null;
 	targetClientId?: string | null;
 }
@@ -56,6 +59,7 @@ export interface JointCanvasCallbacks {
 	onNodeMove: (snapshot: CanvasSnapshotItem[]) => void;
 	onClearSelection: () => void;
 	onDiagramChange: (snapshot: CanvasSnapshotItem[]) => void;
+	onLayoutChange: () => void;
 	onDomainChange: () => void;
 	onEnvironmentIncludedChange: (included: boolean) => void;
 	onZoomChange: (zoom: number) => void;
@@ -225,6 +229,32 @@ export function createJointCanvas(
 					: undefined
 			}];
 		});
+	const getLayoutKey = () => JSON.stringify(getSnapshot().map(item =>
+		item.data.kind === "component"
+			? {
+					clientId: item.data.component.clientId,
+					position: item.position,
+					size: item.size
+				}
+			: {
+					clientId: item.data.connection.clientId,
+					sourceAnchor: item.sourceAnchor,
+					targetAnchor: item.targetAnchor,
+					interactions: item.data.connection.interactions.map(interaction => ({
+						clientId: interaction.clientId,
+						labelPosition: interaction.labelPosition
+					}))
+				}
+	));
+	let suppressLayoutTracking = false;
+	let lastLayoutKey = getLayoutKey();
+	const notifyLayoutChange = () => {
+		const currentLayoutKey = getLayoutKey();
+		if (!suppressLayoutTracking && currentLayoutKey !== lastLayoutKey) {
+			callbacks.onLayoutChange();
+		}
+		lastLayoutKey = currentLayoutKey;
+	};
 	const notifyDiagramChange = () => callbacks.onDiagramChange(getSnapshot());
 	const clearSelection = () => {
 		if (selectedCell) {
@@ -278,6 +308,10 @@ export function createJointCanvas(
 	graph.on(
 		"add remove change:data change:source change:target change:vertices change:size",
 		notifyDiagramChange
+	);
+	graph.on(
+		"change:position change:size change:source change:target change:labels",
+		notifyLayoutChange
 	);
 
 	const resizeObserver = new ResizeObserver(() => {
@@ -426,63 +460,69 @@ export function createJointCanvas(
 				}
 			});
 
-			graph.clear();
-			clearSelection();
-			const translation = paper.translate();
-			const center = {
-				x: (host.clientWidth / 2 - translation.tx) / scale,
-				y: (host.clientHeight / 2 - translation.ty) / scale
-			};
-			const cellsByClientId = new Map<string, joint.dia.Element>();
-			snapshot.components.forEach(({ data, position }, index) => {
-				const component = createDiagramCell(
+			suppressLayoutTracking = true;
+			try {
+				graph.clear();
+				clearSelection();
+				const translation = paper.translate();
+				const center = {
+					x: (host.clientWidth / 2 - translation.tx) / scale,
+					y: (host.clientHeight / 2 - translation.ty) / scale
+				};
+				const cellsByClientId = new Map<string, joint.dia.Element>();
+				snapshot.components.forEach(({ data, position }, index) => {
+					const component = createDiagramCell(
+						data,
+						position ?? getDefaultComponentPosition(index, center, {
+							width: data.component.width,
+							height: data.component.height
+						})
+					);
+					if (!component.isElement()) {
+						throw new Error("Expected a component element while hydrating the control structure.");
+					}
+					graph.addCell(component);
+					cellsByClientId.set(data.component.clientId, component);
+				});
+
+				snapshot.connections.forEach(({
 					data,
-					position ?? getDefaultComponentPosition(index, center, {
-						width: data.component.width,
-						height: data.component.height
-					})
+					sourceClientId,
+					targetClientId,
+					sourceAnchor,
+					targetAnchor
+				}) => {
+					const source = cellsByClientId.get(sourceClientId);
+					const target = cellsByClientId.get(targetClientId);
+					if (!source || !target) {
+						throw new Error("Cannot hydrate a connection with a missing component endpoint.");
+					}
+
+					const link = createConnectionCell(data.connection);
+					link.source({
+						id: String(source.id),
+						anchor: sourceAnchor
+							? { name: "sideRatio", args: sourceAnchor }
+							: DEFAULT_LINK_ANCHOR
+					});
+					link.target({
+						id: String(target.id),
+						anchor: targetAnchor
+							? { name: "sideRatio", args: targetAnchor }
+							: DEFAULT_LINK_ANCHOR
+					});
+					graph.addCell(link);
+				});
+
+				callbacks.onEnvironmentIncludedChange(
+					snapshot.components.some(
+						({ data }) => data.component.type === IComponentType.ENVIRONMENT
+					)
 				);
-				if (!component.isElement()) {
-					throw new Error("Expected a component element while hydrating the control structure.");
-				}
-				graph.addCell(component);
-				cellsByClientId.set(data.component.clientId, component);
-			});
-
-			snapshot.connections.forEach(({
-				data,
-				sourceClientId,
-				targetClientId,
-				sourceAnchor,
-				targetAnchor
-			}) => {
-				const source = cellsByClientId.get(sourceClientId);
-				const target = cellsByClientId.get(targetClientId);
-				if (!source || !target) {
-					throw new Error("Cannot hydrate a connection with a missing component endpoint.");
-				}
-
-				const link = createConnectionCell(data.connection);
-				link.source({
-					id: String(source.id),
-					anchor: sourceAnchor
-						? { name: "sideRatio", args: sourceAnchor }
-						: DEFAULT_LINK_ANCHOR
-				});
-				link.target({
-					id: String(target.id),
-					anchor: targetAnchor
-						? { name: "sideRatio", args: targetAnchor }
-						: DEFAULT_LINK_ANCHOR
-				});
-				graph.addCell(link);
-			});
-
-			callbacks.onEnvironmentIncludedChange(
-				snapshot.components.some(
-					({ data }) => data.component.type === IComponentType.ENVIRONMENT
-				)
-			);
+			} finally {
+				lastLayoutKey = getLayoutKey();
+				suppressLayoutTracking = false;
+			}
 			notifyDiagramChange();
 		},
 		setZoom: nextScale => {

@@ -89,6 +89,7 @@ export default function useVisualControlStructure({
 		onDiagramChange: snapshot => {
 			setComponents(toComponentData(snapshot));
 		},
+		onLayoutChange: () => onDirtyChange(true),
 		onDomainChange: () => onDirtyChange(true),
 		onEnvironmentIncludedChange: included => {
 			setEnvironmentIncluded(included);
@@ -112,6 +113,7 @@ export default function useVisualControlStructure({
 			onNodeMove: snapshot => callbacksRef.current?.onNodeMove(snapshot),
 			onClearSelection: () => callbacksRef.current?.onClearSelection(),
 			onDiagramChange: snapshot => callbacksRef.current?.onDiagramChange(snapshot),
+			onLayoutChange: () => callbacksRef.current?.onLayoutChange(),
 			onDomainChange: () => callbacksRef.current?.onDomainChange(),
 			onEnvironmentIncludedChange: included =>
 				callbacksRef.current?.onEnvironmentIncludedChange(included),

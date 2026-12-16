@@ -29,10 +29,14 @@ export type {
 	IControlStructureReadDto
 } from "./IControlStructureReadDto";
 export type {
+	IControlStructureComponentLayoutInsertDto,
 	IControlStructureComponentInsertDto,
+	IControlStructureConnectionLayoutInsertDto,
 	IControlStructureConnectionInsertDto,
 	IControlStructureInsertDto,
-	IControlStructureInteractionInsertDto
+	IControlStructureInteractionInsertDto,
+	IControlStructureInteractionLayoutInsertDto,
+	IControlStructureLayoutInsertDto
 } from "./IControlStructureInsertDto";
 
 /* - - - - - - - - - - - - - - - - - - - - - - */

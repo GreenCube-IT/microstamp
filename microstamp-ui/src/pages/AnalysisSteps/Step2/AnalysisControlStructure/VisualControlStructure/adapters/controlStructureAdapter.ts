@@ -1,9 +1,13 @@
 import { IComponentBorder, IComponentType } from "@interfaces/IStep2/IComponent";
 import type {
+	IControlStructureComponentLayoutInsertDto,
 	IControlStructureComponentInsertDto,
+	IControlStructureConnectionLayoutInsertDto,
 	IControlStructureConnectionInsertDto,
 	IControlStructureInsertDto,
+	IControlStructureInteractionLayoutInsertDto,
 	IControlStructureLayoutDto,
+	IControlStructureLayoutInsertDto,
 	IControlStructureReadDto
 } from "@interfaces/IStep2";
 import type { CanvasInitialData, ComponentData, ConnectionData } from "../domain/types";
@@ -61,6 +65,30 @@ function getSnapshotComponent(
 		throw new Error(`Control structure ${relationship} references unknown component ${componentId}.`);
 	}
 	return component;
+}
+
+function getComponentLayoutReference(
+	component: ComponentData["component"]
+) {
+	return component.backendId
+		? { componentId: component.backendId }
+		: { canvasId: component.clientId };
+}
+
+function getConnectionLayoutReference(
+	connection: ConnectionData["connection"]
+) {
+	return connection.backendId
+		? { connectionId: connection.backendId }
+		: { canvasId: connection.clientId };
+}
+
+function getInteractionLayoutReference(
+	interaction: ConnectionData["connection"]["interactions"][number]
+) {
+	return interaction.backendId
+		? { interactionId: interaction.backendId }
+		: { canvasId: interaction.clientId };
 }
 
 export function mapControlStructureToCanvasData(
@@ -201,6 +229,13 @@ export function mapCanvasSnapshotToControlStructureInsertDto(
 	const componentsByClientId = new Map(
 		componentRecords.map(({ component }) => [component.clientId, component])
 	);
+	const componentSnapshotsByClientId = new Map(
+		snapshot.flatMap(item =>
+			item.data.kind === "component"
+				? [[item.data.component.clientId, item] as const]
+				: []
+		)
+	);
 	const environmentIncluded = environmentRecords.length === 1;
 	const components: IControlStructureComponentInsertDto[] = componentRecords
 		.filter(({ component }) => component.type !== IComponentType.ENVIRONMENT)
@@ -220,6 +255,7 @@ export function mapCanvasSnapshotToControlStructureInsertDto(
 
 			return {
 				...(component.backendId ? { id: component.backendId } : {}),
+				...(component.backendId ? {} : { canvasId: component.clientId }),
 				name: component.name,
 				code: component.code,
 				isVisible: component.isVisible,
@@ -243,12 +279,16 @@ export function mapCanvasSnapshotToControlStructureInsertDto(
 		);
 		return [{
 			...(item.data.connection.backendId ? { id: item.data.connection.backendId } : {}),
+			...(item.data.connection.backendId
+				? {}
+				: { canvasId: item.data.connection.clientId }),
 			code: item.data.connection.code,
 			sourceCode: source.code,
 			targetCode: target.code,
 			style: item.data.connection.style,
 			interactions: item.data.connection.interactions.map(interaction => ({
 				...(interaction.backendId ? { id: interaction.backendId } : {}),
+				...(interaction.backendId ? {} : { canvasId: interaction.clientId }),
 				code: interaction.code,
 				name: interaction.name,
 				interactionType: interaction.interactionType
@@ -256,10 +296,59 @@ export function mapCanvasSnapshotToControlStructureInsertDto(
 		}];
 	});
 
+	const componentLayouts: IControlStructureComponentLayoutInsertDto[] =
+		componentRecords.map(({ component }) => {
+			const item = componentSnapshotsByClientId.get(component.clientId);
+			if (!item?.position) {
+				throw new Error(`Component ${component.code} is missing its Canvas position.`);
+			}
+			return {
+				...getComponentLayoutReference(component),
+				position: { x: item.position.x, y: item.position.y },
+				dimensions: {
+					width: item.size?.width ?? component.width,
+					height: item.size?.height ?? component.height
+				}
+			};
+		});
+	const connectionLayouts: IControlStructureConnectionLayoutInsertDto[] =
+		snapshot.flatMap(item => {
+			if (item.data.kind !== "connection") return [];
+			return [{
+				...getConnectionLayoutReference(item.data.connection),
+				sourceAnchor: item.sourceAnchor ?? { side: "top", ratio: 0.5 },
+				targetAnchor: item.targetAnchor ?? { side: "top", ratio: 0.5 }
+			}];
+		});
+	const interactionLayouts: IControlStructureInteractionLayoutInsertDto[] =
+		snapshot.flatMap(item => {
+			if (item.data.kind !== "connection") return [];
+			const connection = item.data.connection;
+			return connection.interactions.map((interaction, index) => ({
+				...getInteractionLayoutReference(interaction),
+				distance: interaction.labelPosition?.distance ??
+					(index + 1) / (connection.interactions.length + 1),
+				layoutOffset: interaction.labelPosition?.offset ?? {
+					x: 0,
+					y: index % 2 === 0 ? -12 : 12
+				}
+			}));
+		});
+	const layout: IControlStructureLayoutInsertDto = {
+		schemaVersion: SUPPORTED_LAYOUT_SCHEMA_VERSION,
+		componentLayouts,
+		connectionLayouts,
+		interactionLayouts
+	};
+
 	return {
 		analysisId,
 		environmentIncluded,
 		components,
-		connections
+		connections,
+		...(environmentRecords[0] && !environmentRecords[0].component.backendId
+			? { environmentCanvasId: environmentRecords[0].component.clientId }
+			: {}),
+		layout
 	};
 }

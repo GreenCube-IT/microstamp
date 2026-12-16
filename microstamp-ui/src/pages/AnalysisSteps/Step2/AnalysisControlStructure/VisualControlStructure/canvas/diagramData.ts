@@ -9,6 +9,7 @@ import type {
 	DiagramData,
 	InteractionData
 } from "../domain/types";
+import type { IControlStructureAnchorDto } from "@interfaces/IStep2";
 import {
 	applyComponentAppearance,
 	applyConnectionAppearance,
@@ -21,6 +22,74 @@ export interface DiagramSnapshot {
 	data: DiagramData;
 	position?: { x: number; y: number };
 	size?: { width: number; height: number };
+	sourceAnchor?: IControlStructureAnchorDto;
+	targetAnchor?: IControlStructureAnchorDto;
+}
+
+const DEFAULT_LAYOUT_ANCHOR: IControlStructureAnchorDto = {
+	side: "top",
+	ratio: 0.5
+};
+
+function getAnchor(link: joint.dia.Link, end: "source" | "target"): IControlStructureAnchorDto {
+	const anchor = link[end]().anchor;
+	const args: unknown = anchor?.args;
+	if (!anchor || anchor.name !== "sideRatio" || !args || typeof args !== "object") {
+		return { ...DEFAULT_LAYOUT_ANCHOR };
+	}
+
+	const candidate = args as { side?: unknown; ratio?: unknown };
+	if (
+		(candidate.side !== "top" &&
+			candidate.side !== "bottom" &&
+			candidate.side !== "left" &&
+			candidate.side !== "right") ||
+		typeof candidate.ratio !== "number" ||
+		!Number.isFinite(candidate.ratio)
+	) {
+		return { ...DEFAULT_LAYOUT_ANCHOR };
+	}
+	return { side: candidate.side, ratio: candidate.ratio };
+}
+
+function getInteractionLabelPositions(
+	link: joint.dia.Link,
+	interactions: InteractionData[]
+) {
+	const labelsByClientId = new Map<string, joint.dia.Link.Label["position"]>();
+	link.labels().forEach(label => {
+		const clientId = label.attrs?.text?.["data-interaction-client-id"];
+		if (typeof clientId === "string" && label.position !== undefined) {
+			labelsByClientId.set(clientId, label.position);
+		}
+	});
+
+	return interactions.map((interaction, index) => {
+		const position = labelsByClientId.get(interaction.clientId);
+		const positionData = typeof position === "object" && position !== null
+			? position
+			: undefined;
+		const offset = positionData?.offset;
+		const defaultOffset = interaction.labelPosition?.offset ?? {
+			x: 0,
+			y: index % 2 === 0 ? -12 : 12
+		};
+		const defaultDistance = (index + 1) / (interactions.length + 1);
+		const distance = positionData && typeof positionData.distance === "number"
+			? positionData.distance
+			: typeof position === "number"
+				? position
+				: interaction.labelPosition?.distance ?? defaultDistance;
+		return {
+			...interaction,
+			labelPosition: {
+				distance,
+				offset: offset && typeof offset === "object"
+					? { x: offset.x, y: offset.y }
+					: defaultOffset
+			}
+		};
+	});
 }
 
 export function getDiagramData(cell: joint.dia.Cell): DiagramData | null {
@@ -138,14 +207,22 @@ export function extractDiagramSnapshot(cell: joint.dia.Cell): DiagramSnapshot | 
 	}
 
 	if (data.kind === "connection" && cell.isLink()) {
+		const link = cell as joint.dia.Link;
 		const connectionData: ConnectionData = {
 			kind: "connection",
 			connection: {
 				...data.connection,
-				interactions: data.connection.interactions.map(interaction => ({ ...interaction }))
+				interactions: getInteractionLabelPositions(
+					link,
+					data.connection.interactions
+				)
 			}
 		};
-		return { data: connectionData };
+		return {
+			data: connectionData,
+			sourceAnchor: getAnchor(link, "source"),
+			targetAnchor: getAnchor(link, "target")
+		};
 	}
 
 	return null;

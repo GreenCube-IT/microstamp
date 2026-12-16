@@ -279,7 +279,7 @@ describe("mapControlStructureToCanvasData", () => {
 });
 
 describe("mapCanvasSnapshotToControlStructureInsertDto", () => {
-	it("maps a complete domain snapshot without sending canvas layout", () => {
+	it("maps a complete domain and layout snapshot using backend IDs or canvas IDs", () => {
 		const snapshot: CanvasSnapshotItem[] = [
 			{
 				data: {
@@ -332,9 +332,11 @@ describe("mapCanvasSnapshotToControlStructureInsertDto", () => {
 						width: 180,
 						height: 72
 					}
-				}
+				},
+				position: { x: 500, y: 600 },
+				size: { width: 180, height: 72 }
 			},
-			{
+		{
 				data: {
 					kind: "connection",
 					connection: {
@@ -361,7 +363,8 @@ describe("mapCanvasSnapshotToControlStructureInsertDto", () => {
 				},
 				sourceClientId: "environment-client",
 				targetClientId: "process-client",
-				position: { x: 250, y: 250 }
+				sourceAnchor: { side: "left", ratio: 0.25 },
+				targetAnchor: { side: "bottom", ratio: 0.75 }
 			},
 			{
 				data: {
@@ -392,6 +395,7 @@ describe("mapCanvasSnapshotToControlStructureInsertDto", () => {
 					type: IComponentType.CONTROLLER
 				},
 				{
+					canvasId: "process-client",
 					name: "Process",
 					code: "P.01",
 					isVisible: false,
@@ -415,6 +419,7 @@ describe("mapCanvasSnapshotToControlStructureInsertDto", () => {
 							interactionType: IInteractionType.PROCESS_INPUT
 						},
 						{
+							canvasId: "new-interaction-client",
 							code: "In.02",
 							name: "New input",
 							interactionType: IInteractionType.DISTURBANCE
@@ -422,13 +427,58 @@ describe("mapCanvasSnapshotToControlStructureInsertDto", () => {
 					]
 				},
 				{
+					canvasId: "new-connection-client",
 					code: "Cn.02",
 					sourceCode: "C.01",
 					targetCode: "P.01",
 					style: IConnectionStyle.SOLID,
 					interactions: []
 				}
-			]
+			],
+			layout: {
+				schemaVersion: 1,
+				componentLayouts: [
+					{
+						componentId: "controller-1",
+						position: { x: 100, y: 200 },
+						dimensions: { width: 180, height: 72 }
+					},
+					{
+						canvasId: "process-client",
+						position: { x: 300, y: 400 },
+						dimensions: { width: 180, height: 72 }
+					},
+					{
+						componentId: "environment-1",
+						position: { x: 500, y: 600 },
+						dimensions: { width: 180, height: 72 }
+					}
+				],
+				connectionLayouts: [
+					{
+						connectionId: "connection-1",
+						sourceAnchor: { side: "left", ratio: 0.25 },
+						targetAnchor: { side: "bottom", ratio: 0.75 }
+					},
+					{
+						canvasId: "new-connection-client",
+						sourceAnchor: { side: "top", ratio: 0.5 },
+						targetAnchor: { side: "top", ratio: 0.5 }
+					}
+				],
+				interactionLayouts: [
+					{
+						interactionId: "interaction-1",
+						distance: 1 / 3,
+						layoutOffset: { x: 0, y: -12 }
+					},
+					{
+						canvasId: "new-interaction-client",
+						distance: 2 / 3,
+						layoutOffset: { x: 0, y: 12 }
+					}
+				]
+			}
 		});
 	});
 
@@ -477,8 +527,68 @@ describe("mapCanvasSnapshotToControlStructureInsertDto", () => {
 			analysisId: "analysis-1",
 			environmentIncluded: false,
 			components: [],
-			connections: []
+			connections: [],
+			layout: {
+				schemaVersion: 1,
+				componentLayouts: [],
+				connectionLayouts: [],
+				interactionLayouts: []
+			}
 		});
+	});
+
+	it("sends the existing client ID for a newly added Environment", () => {
+		const environment: CanvasSnapshotItem = {
+			data: {
+				kind: "component",
+				component: {
+					clientId: "new-environment",
+					name: "Environment",
+					code: "Env",
+					type: IComponentType.ENVIRONMENT,
+					border: IComponentBorder.SOLID,
+					fatherClientId: null,
+					isVisible: true,
+					width: 180,
+					height: 72
+				}
+			},
+			position: { x: 10, y: 20 },
+			size: { width: 180, height: 72 }
+		};
+
+		expect(mapCanvasSnapshotToControlStructureInsertDto("analysis-1", [environment]))
+			.toMatchObject({
+				environmentIncluded: true,
+				environmentCanvasId: "new-environment",
+				layout: {
+					componentLayouts: [{
+						canvasId: "new-environment",
+						position: { x: 10, y: 20 }
+					}]
+				}
+			});
+	});
+
+	it("rejects a component snapshot without a position rather than inventing saved layout", () => {
+		const component: CanvasSnapshotItem = {
+			data: {
+				kind: "component",
+				component: {
+					clientId: "component-1",
+					name: "Controller",
+					code: "C.01",
+					type: IComponentType.CONTROLLER,
+					border: IComponentBorder.SOLID,
+					fatherClientId: null,
+					isVisible: true,
+					width: 180,
+					height: 72
+				}
+			}
+		};
+		expect(() => mapCanvasSnapshotToControlStructureInsertDto("analysis-1", [component]))
+			.toThrow("Component C.01 is missing its Canvas position.");
 	});
 });
 
