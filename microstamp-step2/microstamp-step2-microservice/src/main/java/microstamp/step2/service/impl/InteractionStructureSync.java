@@ -20,39 +20,46 @@ public class InteractionStructureSync {
     }
 
     public void saveInteractions(ControlStructureContext context) {
-        Map<UUID, InteractionReadDto> dbInteractionsMap = context.getDbInteractionsByIdMap();
-
         for (FacadeConnectionInsertDto facadeConnectionInsertDto : context.getIncomingNewConnections()) {
             UUID connectionId = context.getConnectionCodeToIdMap().get(facadeConnectionInsertDto.getCode());
             if (connectionId == null)
                 throw new Step2NotFoundException("Connection", facadeConnectionInsertDto.getCode());
 
             if (facadeConnectionInsertDto.getInteractions() != null && !facadeConnectionInsertDto.getInteractions().isEmpty()) {
-                syncForConnection(dbInteractionsMap, facadeConnectionInsertDto, connectionId);
+                syncForConnection(context, facadeConnectionInsertDto, connectionId);
             }
         }
 
         for (FacadeConnectionInsertDto facadeConnectionInsertDto : context.getIncomingExistingConnections()) {
             if (facadeConnectionInsertDto.getInteractions() != null && !facadeConnectionInsertDto.getInteractions().isEmpty()) {
-                syncForConnection(dbInteractionsMap, facadeConnectionInsertDto, facadeConnectionInsertDto.getId());
+                syncForConnection(context, facadeConnectionInsertDto, facadeConnectionInsertDto.getId());
             }
         }
     }
 
-    private void syncForConnection(Map<UUID, InteractionReadDto> dbInteractionsMap, FacadeConnectionInsertDto facadeConnDto, UUID connectionId) {
+    private void syncForConnection(
+            ControlStructureContext context,
+            FacadeConnectionInsertDto facadeConnDto,
+            UUID connectionId) {
         for (FacadeInteractionInsertDto interactionDto : facadeConnDto.getInteractions()) {
             if (interactionDto.getId() == null) {
-                saveInteraction(facadeConnDto, interactionDto, connectionId);
+                saveInteraction(context, interactionDto, connectionId);
             } else {
-                updateInteraction(interactionDto, dbInteractionsMap);
+                updateInteraction(interactionDto, context.getDbInteractionsByIdMap());
             }
         }
     }
 
-    private void saveInteraction(FacadeConnectionInsertDto connection, FacadeInteractionInsertDto interaction, UUID connectionId) {
+    private void saveInteraction(
+            ControlStructureContext context,
+            FacadeInteractionInsertDto interaction,
+            UUID connectionId) {
         InteractionInsertDto insertDto = ControlStructureMapper.toInteractionInsertDto(
                 interaction, connectionId);
-        interactionService.insert(insertDto);
+        InteractionReadDto savedInteraction = interactionService.insert(insertDto);
+        if (interaction.getCanvasId() != null) {
+            context.getInteractionCanvasIdToIdMap().put(interaction.getCanvasId(), savedInteraction.getId());
+        }
     }
 
     private void updateInteraction(FacadeInteractionInsertDto interaction, Map<UUID, InteractionReadDto> dbInteractionsMap) {

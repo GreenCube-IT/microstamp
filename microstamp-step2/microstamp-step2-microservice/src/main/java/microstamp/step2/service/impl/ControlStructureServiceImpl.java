@@ -6,12 +6,18 @@ import microstamp.step2.dto.connection.ConnectionReadDto;
 import microstamp.step2.dto.controlstructure.ControlStructureInsertDto;
 import microstamp.step2.dto.controlstructure.ControlStructureReadDto;
 import microstamp.step2.dto.interaction.InteractionReadDto;
+import microstamp.step2.dto.layout.ComponentLayoutInsertDto;
+import microstamp.step2.dto.layout.ConnectionLayoutInsertDto;
 import microstamp.step2.dto.layout.LayoutDocumentDto;
+import microstamp.step2.dto.layout.LayoutDocumentInsertDto;
+import microstamp.step2.dto.layout.InteractionLayoutInsertDto;
 import microstamp.step2.exception.Step2InvalidLayoutException;
 import microstamp.step2.layout.ComponentLayout;
 import microstamp.step2.layout.ConnectionLayout;
 import microstamp.step2.layout.ControlStructureLayoutDocument;
 import microstamp.step2.layout.InteractionLayout;
+import microstamp.step2.layout.Dimensions;
+import microstamp.step2.layout.Position;
 import microstamp.step2.mapper.ControlStructureLayoutMapper;
 import microstamp.step2.service.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -75,8 +81,9 @@ public class ControlStructureServiceImpl implements ControlStructureService {
 
         if (dto.getLayout() != null) {
             DatabaseDomainElements synchronizedElements = getDbElements(analysisId);
-            validateLayoutReferences(dto.getLayout(), synchronizedElements);
-            controlStructureLayoutService.insert(analysisId, dto.getLayout());
+            LayoutDocumentDto resolvedLayout = resolveLayoutReferences(
+                    dto.getLayout(), context, synchronizedElements);
+            controlStructureLayoutService.insert(analysisId, resolvedLayout);
         }
 
         return buildReadDto(
@@ -115,8 +122,9 @@ public class ControlStructureServiceImpl implements ControlStructureService {
                 .build();
     }
 
-    private void validateLayoutReferences(
-            LayoutDocumentDto layout,
+    private LayoutDocumentDto resolveLayoutReferences(
+            LayoutDocumentInsertDto layout,
+            ControlStructureContext context,
             DatabaseDomainElements domainElements) {
         Set<UUID> componentIds = new HashSet<>();
         for (ComponentReadDto component : domainElements.getDbComponents()) {
@@ -133,38 +141,108 @@ public class ControlStructureServiceImpl implements ControlStructureService {
             interactionIds.add(interaction.getId());
         }
 
-        if (layout.getComponentLayouts() != null) {
-            for (ComponentLayout componentLayout : layout.getComponentLayouts()) {
-                if (componentLayout == null
-                        || componentLayout.getComponentId() == null
-                        || !componentIds.contains(componentLayout.getComponentId())) {
-                    throw new Step2InvalidLayoutException(
-                            "Layout references a component outside the submitted analysis");
-                }
+        List<ComponentLayout> componentLayouts = layout.getComponentLayouts().stream()
+                .map(item -> toComponentLayout(item, context, componentIds))
+                .toList();
+        List<ConnectionLayout> connectionLayouts = layout.getConnectionLayouts().stream()
+                .map(item -> toConnectionLayout(item, context, connectionIds))
+                .toList();
+        List<InteractionLayout> interactionLayouts = layout.getInteractionLayouts().stream()
+                .map(item -> toInteractionLayout(item, context, interactionIds))
+                .toList();
+
+        return LayoutDocumentDto.builder()
+                .schemaVersion(layout.getSchemaVersion())
+                .componentLayouts(componentLayouts)
+                .connectionLayouts(connectionLayouts)
+                .interactionLayouts(interactionLayouts)
+                .build();
+    }
+
+    private ComponentLayout toComponentLayout(
+            ComponentLayoutInsertDto layout,
+            ControlStructureContext context,
+            Set<UUID> componentIds) {
+        UUID componentId = resolveLayoutReference(
+                layout.getComponentId(),
+                layout.getCanvasId(),
+                context.getComponentCanvasIdToIdMap(),
+                componentIds,
+                "component");
+        ComponentLayout resolved = new ComponentLayout();
+        resolved.setComponentId(componentId);
+        resolved.setPosition(copyPosition(layout.getPosition()));
+        resolved.setDimensions(copyDimensions(layout.getDimensions()));
+        return resolved;
+    }
+
+    private ConnectionLayout toConnectionLayout(
+            ConnectionLayoutInsertDto layout,
+            ControlStructureContext context,
+            Set<UUID> connectionIds) {
+        UUID connectionId = resolveLayoutReference(
+                layout.getConnectionId(),
+                layout.getCanvasId(),
+                context.getConnectionCanvasIdToIdMap(),
+                connectionIds,
+                "connection");
+        return new ConnectionLayout(
+                connectionId,
+                layout.getSourceAnchor(),
+                layout.getTargetAnchor());
+    }
+
+    private InteractionLayout toInteractionLayout(
+            InteractionLayoutInsertDto layout,
+            ControlStructureContext context,
+            Set<UUID> interactionIds) {
+        UUID interactionId = resolveLayoutReference(
+                layout.getInteractionId(),
+                layout.getCanvasId(),
+                context.getInteractionCanvasIdToIdMap(),
+                interactionIds,
+                "interaction");
+        return new InteractionLayout(
+                interactionId,
+                layout.getDistance(),
+                copyPosition(layout.getLayoutOffset()));
+    }
+
+    private UUID resolveLayoutReference(
+            UUID backendId,
+            UUID canvasId,
+            Map<UUID, UUID> canvasIdToBackendId,
+            Set<UUID> validBackendIds,
+            String elementType) {
+        if ((backendId == null) == (canvasId == null)) {
+            throw new Step2InvalidLayoutException(
+                    "Each " + elementType + " layout entry must specify exactly one backend ID or canvasId");
+        }
+
+        UUID resolvedId = backendId;
+        if (canvasId != null) {
+            resolvedId = canvasIdToBackendId.get(canvasId);
+            if (resolvedId == null) {
+                throw new Step2InvalidLayoutException(
+                        "Layout references an unknown canvasId for " + elementType);
             }
         }
 
-        if (layout.getConnectionLayouts() != null) {
-            for (ConnectionLayout connectionLayout : layout.getConnectionLayouts()) {
-                if (connectionLayout == null
-                        || connectionLayout.getConnectionId() == null
-                        || !connectionIds.contains(connectionLayout.getConnectionId())) {
-                    throw new Step2InvalidLayoutException(
-                            "Layout references a connection outside the submitted analysis");
-                }
-            }
+        if (!validBackendIds.contains(resolvedId)) {
+            throw new Step2InvalidLayoutException(
+                    "Layout references a " + elementType + " outside the submitted analysis");
         }
+        return resolvedId;
+    }
 
-        if (layout.getInteractionLayouts() != null) {
-            for (InteractionLayout interactionLayout : layout.getInteractionLayouts()) {
-                if (interactionLayout == null
-                        || interactionLayout.getInteractionId() == null
-                        || !interactionIds.contains(interactionLayout.getInteractionId())) {
-                    throw new Step2InvalidLayoutException(
-                            "Layout references an interaction outside the submitted analysis");
-                }
-            }
-        }
+    private Position copyPosition(Position position) {
+        return position == null ? null : new Position(position.getX(), position.getY());
+    }
+
+    private Dimensions copyDimensions(Dimensions dimensions) {
+        return dimensions == null
+                ? null
+                : new Dimensions(dimensions.getWidth(), dimensions.getHeight());
     }
 
     private ControlStructureLayoutDocument filterDocument (DatabaseDomainElements dbElements, LayoutDocumentDto dbDocument) {

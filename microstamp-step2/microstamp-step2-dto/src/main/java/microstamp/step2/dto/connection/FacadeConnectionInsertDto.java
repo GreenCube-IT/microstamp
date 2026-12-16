@@ -22,6 +22,8 @@ public class FacadeConnectionInsertDto {
 
     private UUID id;
 
+    private UUID canvasId;
+
     @NotBlank
     private String code;
 

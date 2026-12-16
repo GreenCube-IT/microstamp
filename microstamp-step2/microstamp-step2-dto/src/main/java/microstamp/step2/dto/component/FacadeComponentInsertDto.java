@@ -18,6 +18,8 @@ public class FacadeComponentInsertDto {
 
     private UUID id;
 
+    private UUID canvasId;
+
     @NotBlank
     private String name;
 

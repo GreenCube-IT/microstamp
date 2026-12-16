@@ -37,6 +37,9 @@ public class ComponentStructureSync {
 
             ComponentReadDto savedComponent = componentService.insertAfterAnalysisValidation(insertDto);
             context.getComponentCodeToIdMap().put(savedComponent.getCode(), savedComponent.getId());
+            if (component.getCanvasId() != null) {
+                context.getComponentCanvasIdToIdMap().put(component.getCanvasId(), savedComponent.getId());
+            }
         }
 
         relateFathersAfterBatchSave(context, componentsContainingFather);

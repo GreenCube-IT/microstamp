@@ -13,12 +13,18 @@ import microstamp.step2.dto.connection.FacadeConnectionInsertDto;
 import microstamp.step2.dto.environment.EnvironmentReadDto;
 import microstamp.step2.dto.interaction.FacadeInteractionInsertDto;
 import microstamp.step2.dto.interaction.InteractionReadDto;
+import microstamp.step2.dto.layout.ComponentLayoutInsertDto;
+import microstamp.step2.dto.layout.ConnectionLayoutInsertDto;
 import microstamp.step2.dto.layout.LayoutDocumentDto;
+import microstamp.step2.dto.layout.LayoutDocumentInsertDto;
+import microstamp.step2.dto.layout.InteractionLayoutInsertDto;
 import microstamp.step2.exception.Step2InvalidLayoutException;
 import microstamp.step2.exception.Step2NotFoundException;
 import microstamp.step2.layout.ComponentLayout;
 import microstamp.step2.layout.ConnectionLayout;
+import microstamp.step2.layout.Dimensions;
 import microstamp.step2.layout.InteractionLayout;
+import microstamp.step2.layout.Position;
 import microstamp.step2.service.ComponentService;
 import microstamp.step2.service.ConnectionService;
 import microstamp.step2.service.ControlStructureLayoutService;
@@ -1644,8 +1650,10 @@ public class ControlStructureServiceUnitTest {
                 .border(SOLID)
                 .type(CONTROLLED_PROCESS)
                 .build();
-        FacadeInteractionInsertDto interactionInsert = new FacadeInteractionInsertDto(
-                null, "Start", "I.01", CONTROL_ACTION, null);
+        FacadeInteractionInsertDto interactionInsert = new FacadeInteractionInsertDto();
+        interactionInsert.setName("Start");
+        interactionInsert.setCode("I.01");
+        interactionInsert.setInteractionType(CONTROL_ACTION);
         FacadeConnectionInsertDto connectionInsert = FacadeConnectionInsertDto.builder()
                 .code("Cn.01")
                 .sourceCode("C.01")
@@ -1726,32 +1734,269 @@ public class ControlStructureServiceUnitTest {
 
     @Test
     void rejectsLayoutReferencesToComponentsOutsideTheAnalysis() {
-        ComponentLayout componentLayout = new ComponentLayout();
+        ComponentLayoutInsertDto componentLayout = new ComponentLayoutInsertDto();
         componentLayout.setComponentId(UUID.randomUUID());
 
-        assertInvalidLayout(new LayoutDocumentDto(
+        assertInvalidLayout(new LayoutDocumentInsertDto(
                 1, List.of(componentLayout), List.of(), List.of()));
     }
 
     @Test
     void rejectsLayoutReferencesToConnectionsOutsideTheAnalysis() {
-        ConnectionLayout connectionLayout = new ConnectionLayout(
-                UUID.randomUUID(), null, null);
+        ConnectionLayoutInsertDto connectionLayout = new ConnectionLayoutInsertDto();
+        connectionLayout.setConnectionId(UUID.randomUUID());
 
-        assertInvalidLayout(new LayoutDocumentDto(
+        assertInvalidLayout(new LayoutDocumentInsertDto(
                 1, List.of(), List.of(connectionLayout), List.of()));
     }
 
     @Test
     void rejectsLayoutReferencesToInteractionsOutsideTheAnalysis() {
-        InteractionLayout interactionLayout = new InteractionLayout(
-                UUID.randomUUID(), 0.5, null);
+        InteractionLayoutInsertDto interactionLayout = new InteractionLayoutInsertDto();
+        interactionLayout.setInteractionId(UUID.randomUUID());
+        interactionLayout.setDistance(0.5);
 
-        assertInvalidLayout(new LayoutDocumentDto(
+        assertInvalidLayout(new LayoutDocumentInsertDto(
                 1, List.of(), List.of(), List.of(interactionLayout)));
     }
 
-    private void assertInvalidLayout(LayoutDocumentDto layout) {
+    @Test
+    void rejectsLayoutReferencesToUnknownCanvasIds() {
+        ComponentLayoutInsertDto componentLayout = new ComponentLayoutInsertDto();
+        componentLayout.setCanvasId(UUID.randomUUID());
+
+        assertInvalidLayout(new LayoutDocumentInsertDto(
+                1, List.of(componentLayout), List.of(), List.of()));
+    }
+
+    @Test
+    void rejectsLayoutReferencesWithoutExactlyOneIdentifier() {
+        ComponentLayoutInsertDto componentLayout = new ComponentLayoutInsertDto();
+        componentLayout.setComponentId(UUID.randomUUID());
+        componentLayout.setCanvasId(UUID.randomUUID());
+
+        assertInvalidLayout(new LayoutDocumentInsertDto(
+                1, List.of(componentLayout), List.of(), List.of()));
+
+        ComponentLayoutInsertDto missingIdentifier = new ComponentLayoutInsertDto();
+        assertInvalidLayout(new LayoutDocumentInsertDto(
+                1, List.of(missingIdentifier), List.of(), List.of()));
+    }
+
+    @Test
+    void resolvesCanvasIdsForNewComponentsConnectionsAndInteractionsBeforeSavingLayout() {
+        UUID analysisId = UUID.randomUUID();
+        UUID componentCanvasId = UUID.randomUUID();
+        UUID connectionCanvasId = UUID.randomUUID();
+        UUID interactionCanvasId = UUID.randomUUID();
+        UUID componentId = UUID.randomUUID();
+        UUID connectionId = UUID.randomUUID();
+        UUID interactionId = UUID.randomUUID();
+        ComponentReadDto component = ComponentReadDto.builder()
+                .id(componentId)
+                .name("Controller")
+                .code("C.01")
+                .type("Controller")
+                .border(SOLID)
+                .isVisible(true)
+                .build();
+        ComponentReadDto process = ComponentReadDto.builder()
+                .id(UUID.randomUUID())
+                .name("Process")
+                .code("P.01")
+                .type("Controlled_Process")
+                .border(SOLID)
+                .isVisible(true)
+                .build();
+        InteractionReadDto interaction = InteractionReadDto.builder()
+                .id(interactionId)
+                .name("Start")
+                .code("I.01")
+                .interactionType(CONTROL_ACTION)
+                .build();
+        ConnectionReadDto connection = ConnectionReadDto.builder()
+                .id(connectionId)
+                .code("Cn.01")
+                .source(component)
+                .target(process)
+                .style(SOLID)
+                .interactions(List.of(interaction))
+                .build();
+
+        FacadeComponentInsertDto componentInsert = FacadeComponentInsertDto.builder()
+                .canvasId(componentCanvasId)
+                .name("Controller")
+                .code("C.01")
+                .isVisible(true)
+                .border(SOLID)
+                .type(CONTROLLER)
+                .build();
+        FacadeComponentInsertDto processInsert = FacadeComponentInsertDto.builder()
+                .canvasId(UUID.randomUUID())
+                .name("Process")
+                .code("P.01")
+                .isVisible(true)
+                .border(SOLID)
+                .type(CONTROLLED_PROCESS)
+                .build();
+        FacadeInteractionInsertDto interactionInsert = new FacadeInteractionInsertDto();
+        interactionInsert.setCanvasId(interactionCanvasId);
+        interactionInsert.setName("Start");
+        interactionInsert.setCode("I.01");
+        interactionInsert.setInteractionType(CONTROL_ACTION);
+        FacadeConnectionInsertDto connectionInsert = FacadeConnectionInsertDto.builder()
+                .canvasId(connectionCanvasId)
+                .code("Cn.01")
+                .sourceCode("C.01")
+                .targetCode("P.01")
+                .style(SOLID)
+                .interactions(List.of(interactionInsert))
+                .build();
+
+        ComponentLayoutInsertDto componentLayout = new ComponentLayoutInsertDto();
+        componentLayout.setCanvasId(componentCanvasId);
+        componentLayout.setPosition(new Position(120.0, 240.0));
+        componentLayout.setDimensions(new Dimensions(280.0, 140.0));
+        ConnectionLayoutInsertDto connectionLayout = new ConnectionLayoutInsertDto();
+        connectionLayout.setCanvasId(connectionCanvasId);
+        InteractionLayoutInsertDto interactionLayout = new InteractionLayoutInsertDto();
+        interactionLayout.setCanvasId(interactionCanvasId);
+        interactionLayout.setDistance(0.5);
+        interactionLayout.setLayoutOffset(new Position(8.0, -6.0));
+        LayoutDocumentInsertDto layout = new LayoutDocumentInsertDto(
+                1,
+                List.of(componentLayout),
+                List.of(connectionLayout),
+                List.of(interactionLayout));
+
+        ControlStructureInsertDto payload = ControlStructureInsertDto.builder()
+                .analysisId(analysisId)
+                .environmentIncluded(false)
+                .components(List.of(componentInsert, processInsert))
+                .connections(List.of(connectionInsert))
+                .layout(layout)
+                .build();
+
+        when(componentService.findByAnalysisId(analysisId))
+                .thenReturn(List.of(), List.of(component, process));
+        when(connectionService.findByAnalysisId(analysisId))
+                .thenReturn(List.of(), List.of(connection));
+        when(interactionService.findByAnalysisId(analysisId))
+                .thenReturn(List.of(), List.of(interaction));
+        when(environmentService.findByAnalysisId(analysisId)).thenReturn(null);
+        when(componentService.insertAfterAnalysisValidation(any()))
+                .thenReturn(component, process);
+        when(connectionService.insertAfterAnalysisValidation(any())).thenReturn(connection);
+        when(interactionService.insert(any())).thenReturn(interaction);
+
+        service.saveControlStructure(payload);
+
+        verify(controlStructureLayoutService).insert(eq(analysisId), argThat(savedLayout ->
+                savedLayout.getComponentLayouts().getFirst().getComponentId().equals(componentId)
+                        && savedLayout.getConnectionLayouts().getFirst().getConnectionId().equals(connectionId)
+                        && savedLayout.getInteractionLayouts().getFirst().getInteractionId().equals(interactionId)
+                        && savedLayout.getComponentLayouts().getFirst().getPosition().getX() == 120.0));
+    }
+
+    @Test
+    void resolvesCanvasIdForNewEnvironmentComponentLayout() {
+        UUID analysisId = UUID.randomUUID();
+        UUID environmentCanvasId = UUID.randomUUID();
+        UUID environmentId = UUID.randomUUID();
+        UUID processId = UUID.randomUUID();
+        UUID connectionId = UUID.randomUUID();
+        UUID interactionId = UUID.randomUUID();
+        ComponentReadDto process = ComponentReadDto.builder()
+                .id(processId)
+                .name("Process")
+                .code("P.01")
+                .type("Controlled_Process")
+                .border(SOLID)
+                .isVisible(true)
+                .build();
+        ComponentReadDto environmentComponent = ComponentReadDto.builder()
+                .id(environmentId)
+                .name("Environment")
+                .code("Env")
+                .type("Environment")
+                .border(SOLID)
+                .isVisible(true)
+                .build();
+        InteractionReadDto interaction = InteractionReadDto.builder()
+                .id(interactionId)
+                .name("Input")
+                .code("I.01")
+                .interactionType(PROCESS_INPUT)
+                .build();
+        ConnectionReadDto connection = ConnectionReadDto.builder()
+                .id(connectionId)
+                .code("Cn.01")
+                .source(environmentComponent)
+                .target(process)
+                .style(SOLID)
+                .interactions(List.of(interaction))
+                .build();
+        FacadeComponentInsertDto processInsert = FacadeComponentInsertDto.builder()
+                .canvasId(UUID.randomUUID())
+                .name("Process")
+                .code("P.01")
+                .isVisible(true)
+                .border(SOLID)
+                .type(CONTROLLED_PROCESS)
+                .build();
+        FacadeInteractionInsertDto interactionInsert = new FacadeInteractionInsertDto();
+        interactionInsert.setName("Input");
+        interactionInsert.setCode("I.01");
+        interactionInsert.setInteractionType(PROCESS_INPUT);
+        FacadeConnectionInsertDto connectionInsert = FacadeConnectionInsertDto.builder()
+                .canvasId(UUID.randomUUID())
+                .code("Cn.01")
+                .sourceCode("Env")
+                .targetCode("P.01")
+                .style(SOLID)
+                .interactions(List.of(interactionInsert))
+                .build();
+        ComponentLayoutInsertDto layoutEnvironment = new ComponentLayoutInsertDto();
+        layoutEnvironment.setCanvasId(environmentCanvasId);
+        layoutEnvironment.setPosition(new Position(20.0, 30.0));
+        layoutEnvironment.setDimensions(new Dimensions(280.0, 140.0));
+        LayoutDocumentInsertDto layout = new LayoutDocumentInsertDto(
+                1, List.of(layoutEnvironment), List.of(), List.of());
+        ControlStructureInsertDto payload = ControlStructureInsertDto.builder()
+                .analysisId(analysisId)
+                .environmentIncluded(true)
+                .environmentCanvasId(environmentCanvasId)
+                .components(List.of(processInsert))
+                .connections(List.of(connectionInsert))
+                .layout(layout)
+                .build();
+
+        when(componentService.findByAnalysisId(analysisId))
+                .thenReturn(List.of(), List.of(process, environmentComponent));
+        when(connectionService.findByAnalysisId(analysisId))
+                .thenReturn(List.of(), List.of(connection));
+        when(interactionService.findByAnalysisId(analysisId))
+                .thenReturn(List.of(), List.of(interaction));
+        when(environmentService.findByAnalysisId(analysisId)).thenReturn(null);
+        when(environmentService.insert(analysisId)).thenReturn(
+                microstamp.step2.dto.environment.EnvironmentReadDto.builder()
+                        .id(environmentId)
+                        .name("Environment")
+                        .code("Env")
+                        .isVisible(true)
+                        .border(SOLID)
+                        .build());
+        when(componentService.insertAfterAnalysisValidation(any())).thenReturn(process);
+        when(connectionService.insertAfterAnalysisValidation(any())).thenReturn(connection);
+        when(interactionService.insert(any())).thenReturn(interaction);
+
+        service.saveControlStructure(payload);
+
+        verify(controlStructureLayoutService).insert(eq(analysisId), argThat(savedLayout ->
+                savedLayout.getComponentLayouts().getFirst().getComponentId().equals(environmentId)));
+    }
+
+    private void assertInvalidLayout(LayoutDocumentInsertDto layout) {
         UUID analysisId = UUID.randomUUID();
         ControlStructureInsertDto payload = ControlStructureInsertDto.builder()
                 .analysisId(analysisId)
