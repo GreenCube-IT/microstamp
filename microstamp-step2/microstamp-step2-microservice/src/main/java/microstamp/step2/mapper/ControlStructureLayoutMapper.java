@@ -1,13 +1,13 @@
 package microstamp.step2.mapper;
 
-import microstamp.step2.dto.layout.LayoutDocumentDto;
+import microstamp.step2.dto.layout.LayoutDocumentReadDto;
 import microstamp.step2.layout.ControlStructureLayoutDocument;
 
 public class ControlStructureLayoutMapper {
 
 
-    public static LayoutDocumentDto toLayoutDto (ControlStructureLayoutDocument layout) {
-        LayoutDocumentDto dto = new LayoutDocumentDto();
+    public static LayoutDocumentReadDto toLayoutDto (ControlStructureLayoutDocument layout) {
+        LayoutDocumentReadDto dto = new LayoutDocumentReadDto();
 
         dto.setSchemaVersion(layout.getSchemaVersion());
         dto.setComponentLayouts(layout.getComponentLayouts());
@@ -17,7 +17,7 @@ public class ControlStructureLayoutMapper {
         return dto;
     }
 
-    public static ControlStructureLayoutDocument toDocument (LayoutDocumentDto dto) {
+    public static ControlStructureLayoutDocument toDocument (LayoutDocumentReadDto dto) {
         ControlStructureLayoutDocument document = new ControlStructureLayoutDocument();
 
         document.setSchemaVersion(dto.getSchemaVersion());

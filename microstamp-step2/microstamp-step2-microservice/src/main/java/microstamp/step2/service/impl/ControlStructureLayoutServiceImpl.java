@@ -1,6 +1,6 @@
 package microstamp.step2.service.impl;
 
-import microstamp.step2.dto.layout.LayoutDocumentDto;
+import microstamp.step2.dto.layout.LayoutDocumentReadDto;
 import microstamp.step2.entity.ControlStructureLayout;
 import microstamp.step2.mapper.ControlStructureLayoutMapper;
 import microstamp.step2.repository.ControlStructureLayoutRepository;
@@ -16,9 +16,9 @@ public class ControlStructureLayoutServiceImpl implements ControlStructureLayout
     @Autowired
     private ControlStructureLayoutRepository controlStructureLayoutRepository;
 
-    public LayoutDocumentDto findByAnalysisId (UUID analysisId) {
+    public LayoutDocumentReadDto findByAnalysisId (UUID analysisId) {
         ControlStructureLayout layout = controlStructureLayoutRepository.findByAnalysisId(analysisId);
-        LayoutDocumentDto dto = null;
+        LayoutDocumentReadDto dto = null;
 
         if (layout != null && layout.getLayoutDocument() != null) {
            dto = ControlStructureLayoutMapper.toLayoutDto(layout.getLayoutDocument());
@@ -27,7 +27,7 @@ public class ControlStructureLayoutServiceImpl implements ControlStructureLayout
         return dto;
     }
 
-    public void insert (UUID analysisId, LayoutDocumentDto insertDto) {
+    public void insert (UUID analysisId, LayoutDocumentReadDto insertDto) {
         ControlStructureLayout entity = controlStructureLayoutRepository.findByAnalysisId(analysisId);
 
         if (entity == null)

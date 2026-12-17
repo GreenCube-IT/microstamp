@@ -15,15 +15,12 @@ import microstamp.step2.dto.interaction.FacadeInteractionInsertDto;
 import microstamp.step2.dto.interaction.InteractionReadDto;
 import microstamp.step2.dto.layout.ComponentLayoutInsertDto;
 import microstamp.step2.dto.layout.ConnectionLayoutInsertDto;
-import microstamp.step2.dto.layout.LayoutDocumentDto;
+import microstamp.step2.dto.layout.LayoutDocumentReadDto;
 import microstamp.step2.dto.layout.LayoutDocumentInsertDto;
 import microstamp.step2.dto.layout.InteractionLayoutInsertDto;
 import microstamp.step2.exception.Step2InvalidLayoutException;
 import microstamp.step2.exception.Step2NotFoundException;
-import microstamp.step2.layout.ComponentLayout;
-import microstamp.step2.layout.ConnectionLayout;
 import microstamp.step2.layout.Dimensions;
-import microstamp.step2.layout.InteractionLayout;
 import microstamp.step2.layout.Position;
 import microstamp.step2.service.ComponentService;
 import microstamp.step2.service.ConnectionService;
@@ -2014,6 +2011,6 @@ public class ControlStructureServiceUnitTest {
         assertThrows(Step2InvalidLayoutException.class,
                 () -> service.saveControlStructure(payload));
         verify(controlStructureLayoutService, never())
-                .insert(eq(analysisId), any(LayoutDocumentDto.class));
+                .insert(eq(analysisId), any(LayoutDocumentReadDto.class));
     }
 }

@@ -8,7 +8,7 @@ import microstamp.step2.dto.controlstructure.ControlStructureReadDto;
 import microstamp.step2.dto.interaction.InteractionReadDto;
 import microstamp.step2.dto.layout.ComponentLayoutInsertDto;
 import microstamp.step2.dto.layout.ConnectionLayoutInsertDto;
-import microstamp.step2.dto.layout.LayoutDocumentDto;
+import microstamp.step2.dto.layout.LayoutDocumentReadDto;
 import microstamp.step2.dto.layout.LayoutDocumentInsertDto;
 import microstamp.step2.dto.layout.InteractionLayoutInsertDto;
 import microstamp.step2.exception.Step2InvalidLayoutException;
@@ -81,7 +81,7 @@ public class ControlStructureServiceImpl implements ControlStructureService {
 
         if (dto.getLayout() != null) {
             DatabaseDomainElements synchronizedElements = getDbElements(analysisId);
-            LayoutDocumentDto resolvedLayout = resolveLayoutReferences(
+            LayoutDocumentReadDto resolvedLayout = resolveLayoutReferences(
                     dto.getLayout(), context, synchronizedElements);
             controlStructureLayoutService.insert(analysisId, resolvedLayout);
         }
@@ -99,13 +99,13 @@ public class ControlStructureServiceImpl implements ControlStructureService {
         microStampAuthClient.getAnalysisById(analysisId);
 
         DatabaseDomainElements dbElements = getDbElements(analysisId);
-        LayoutDocumentDto dbLayoutDocument = controlStructureLayoutService.findByAnalysisId(analysisId);
+        LayoutDocumentReadDto dbLayoutDocument = controlStructureLayoutService.findByAnalysisId(analysisId);
 
         if(dbLayoutDocument == null)
             return buildReadDto(analysisId, dbElements.getDbComponents(), dbElements.getDbConnections(), null);
 
         ControlStructureLayoutDocument validDocument = filterDocument(dbElements, dbLayoutDocument);
-        LayoutDocumentDto validDocumentDto = ControlStructureLayoutMapper.toLayoutDto(validDocument);
+        LayoutDocumentReadDto validDocumentDto = ControlStructureLayoutMapper.toLayoutDto(validDocument);
 
         return buildReadDto(analysisId, dbElements.getDbComponents(), dbElements.getDbConnections(), validDocumentDto);
     }
@@ -122,7 +122,7 @@ public class ControlStructureServiceImpl implements ControlStructureService {
                 .build();
     }
 
-    private LayoutDocumentDto resolveLayoutReferences(
+    private LayoutDocumentReadDto resolveLayoutReferences(
             LayoutDocumentInsertDto layout,
             ControlStructureContext context,
             DatabaseDomainElements domainElements) {
@@ -151,7 +151,7 @@ public class ControlStructureServiceImpl implements ControlStructureService {
                 .map(item -> toInteractionLayout(item, context, interactionIds))
                 .toList();
 
-        return LayoutDocumentDto.builder()
+        return LayoutDocumentReadDto.builder()
                 .schemaVersion(layout.getSchemaVersion())
                 .componentLayouts(componentLayouts)
                 .connectionLayouts(connectionLayouts)
@@ -245,7 +245,7 @@ public class ControlStructureServiceImpl implements ControlStructureService {
                 : new Dimensions(dimensions.getWidth(), dimensions.getHeight());
     }
 
-    private ControlStructureLayoutDocument filterDocument (DatabaseDomainElements dbElements, LayoutDocumentDto dbDocument) {
+    private ControlStructureLayoutDocument filterDocument (DatabaseDomainElements dbElements, LayoutDocumentReadDto dbDocument) {
 
         List<ComponentLayout> componentLayouts = new ArrayList<>(
                 dbDocument.getComponentLayouts() == null
@@ -329,7 +329,7 @@ public class ControlStructureServiceImpl implements ControlStructureService {
             UUID analysisId,
             List<ComponentReadDto> components,
             List<ConnectionReadDto> connections,
-            LayoutDocumentDto layout){
+            LayoutDocumentReadDto layout){
 
         return ControlStructureReadDto.builder()
                 .analysisId(analysisId)
