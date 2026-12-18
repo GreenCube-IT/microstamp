@@ -83,7 +83,7 @@ public class ControlStructureServiceImpl implements ControlStructureService {
             DatabaseDomainElements synchronizedElements = getDbElements(analysisId);
             LayoutDocumentReadDto resolvedLayout = resolveLayoutReferences(
                     dto.getLayout(), context, synchronizedElements);
-            controlStructureLayoutService.insert(analysisId, resolvedLayout);
+            controlStructureLayoutService.save(analysisId, resolvedLayout);
         }
 
         return buildReadDto(
@@ -125,30 +125,30 @@ public class ControlStructureServiceImpl implements ControlStructureService {
     private LayoutDocumentReadDto resolveLayoutReferences(
             LayoutDocumentInsertDto layout,
             ControlStructureContext context,
-            DatabaseDomainElements domainElements) {
-        Set<UUID> componentIds = new HashSet<>();
-        for (ComponentReadDto component : domainElements.getDbComponents()) {
-            componentIds.add(component.getId());
+            DatabaseDomainElements synchronizedElements) {
+        Set<UUID> validComponentIds = new HashSet<>();
+        for (ComponentReadDto component : synchronizedElements.getDbComponents()) {
+            validComponentIds.add(component.getId());
         }
 
-        Set<UUID> connectionIds = new HashSet<>();
-        for (ConnectionReadDto connection : domainElements.getDbConnections()) {
-            connectionIds.add(connection.getId());
+        Set<UUID> validConnectionIds = new HashSet<>();
+        for (ConnectionReadDto connection : synchronizedElements.getDbConnections()) {
+            validConnectionIds.add(connection.getId());
         }
 
-        Set<UUID> interactionIds = new HashSet<>();
-        for (InteractionReadDto interaction : domainElements.getDbInteractions()) {
-            interactionIds.add(interaction.getId());
+        Set<UUID> validInteractionIds = new HashSet<>();
+        for (InteractionReadDto interaction : synchronizedElements.getDbInteractions()) {
+            validInteractionIds.add(interaction.getId());
         }
 
         List<ComponentLayout> componentLayouts = layout.getComponentLayouts().stream()
-                .map(item -> toComponentLayout(item, context, componentIds))
+                .map(item -> toComponentLayout(item, context, validComponentIds))
                 .toList();
         List<ConnectionLayout> connectionLayouts = layout.getConnectionLayouts().stream()
-                .map(item -> toConnectionLayout(item, context, connectionIds))
+                .map(item -> toConnectionLayout(item, context, validConnectionIds))
                 .toList();
         List<InteractionLayout> interactionLayouts = layout.getInteractionLayouts().stream()
-                .map(item -> toInteractionLayout(item, context, interactionIds))
+                .map(item -> toInteractionLayout(item, context, validInteractionIds))
                 .toList();
 
         return LayoutDocumentReadDto.builder()
@@ -162,12 +162,12 @@ public class ControlStructureServiceImpl implements ControlStructureService {
     private ComponentLayout toComponentLayout(
             ComponentLayoutInsertDto layout,
             ControlStructureContext context,
-            Set<UUID> componentIds) {
+            Set<UUID> validComponentIds) {
         UUID componentId = resolveLayoutReference(
                 layout.getComponentId(),
                 layout.getCanvasId(),
                 context.getComponentCanvasIdToIdMap(),
-                componentIds,
+                validComponentIds,
                 "component");
         ComponentLayout resolved = new ComponentLayout();
         resolved.setComponentId(componentId);
@@ -179,12 +179,12 @@ public class ControlStructureServiceImpl implements ControlStructureService {
     private ConnectionLayout toConnectionLayout(
             ConnectionLayoutInsertDto layout,
             ControlStructureContext context,
-            Set<UUID> connectionIds) {
+            Set<UUID> validConnectionIds) {
         UUID connectionId = resolveLayoutReference(
                 layout.getConnectionId(),
                 layout.getCanvasId(),
                 context.getConnectionCanvasIdToIdMap(),
-                connectionIds,
+                validConnectionIds,
                 "connection");
         return new ConnectionLayout(
                 connectionId,
@@ -195,12 +195,12 @@ public class ControlStructureServiceImpl implements ControlStructureService {
     private InteractionLayout toInteractionLayout(
             InteractionLayoutInsertDto layout,
             ControlStructureContext context,
-            Set<UUID> interactionIds) {
+            Set<UUID> validInteractionIds) {
         UUID interactionId = resolveLayoutReference(
                 layout.getInteractionId(),
                 layout.getCanvasId(),
                 context.getInteractionCanvasIdToIdMap(),
-                interactionIds,
+                validInteractionIds,
                 "interaction");
         return new InteractionLayout(
                 interactionId,
@@ -209,17 +209,17 @@ public class ControlStructureServiceImpl implements ControlStructureService {
     }
 
     private UUID resolveLayoutReference(
-            UUID backendId,
+            UUID payloadBackendId,
             UUID canvasId,
             Map<UUID, UUID> canvasIdToBackendId,
             Set<UUID> validBackendIds,
             String elementType) {
-        if ((backendId == null) == (canvasId == null)) {
+        if ((payloadBackendId == null) == (canvasId == null)) {
             throw new Step2InvalidLayoutException(
                     "Each " + elementType + " layout entry must specify exactly one backend ID or canvasId");
         }
 
-        UUID resolvedId = backendId;
+        UUID resolvedId = payloadBackendId;
         if (canvasId != null) {
             resolvedId = canvasIdToBackendId.get(canvasId);
             if (resolvedId == null) {

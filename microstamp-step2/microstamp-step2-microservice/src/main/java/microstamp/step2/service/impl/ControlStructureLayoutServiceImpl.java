@@ -27,14 +27,14 @@ public class ControlStructureLayoutServiceImpl implements ControlStructureLayout
         return dto;
     }
 
-    public void insert (UUID analysisId, LayoutDocumentReadDto insertDto) {
+    public void save (UUID analysisId, LayoutDocumentReadDto layoutDocument) {
         ControlStructureLayout entity = controlStructureLayoutRepository.findByAnalysisId(analysisId);
 
         if (entity == null)
             entity = new ControlStructureLayout();
 
         entity.setAnalysisId(analysisId);
-        entity.setLayoutDocument(ControlStructureLayoutMapper.toDocument(insertDto));
+        entity.setLayoutDocument(ControlStructureLayoutMapper.toDocument(layoutDocument));
 
         controlStructureLayoutRepository.save(entity);
     }

@@ -1888,7 +1888,7 @@ public class ControlStructureServiceUnitTest {
 
         service.saveControlStructure(payload);
 
-        verify(controlStructureLayoutService).insert(eq(analysisId), argThat(savedLayout ->
+        verify(controlStructureLayoutService).save(eq(analysisId), argThat(savedLayout ->
                 savedLayout.getComponentLayouts().getFirst().getComponentId().equals(componentId)
                         && savedLayout.getConnectionLayouts().getFirst().getConnectionId().equals(connectionId)
                         && savedLayout.getInteractionLayouts().getFirst().getInteractionId().equals(interactionId)
@@ -1989,7 +1989,7 @@ public class ControlStructureServiceUnitTest {
 
         service.saveControlStructure(payload);
 
-        verify(controlStructureLayoutService).insert(eq(analysisId), argThat(savedLayout ->
+        verify(controlStructureLayoutService).save(eq(analysisId), argThat(savedLayout ->
                 savedLayout.getComponentLayouts().getFirst().getComponentId().equals(environmentId)));
     }
 
@@ -2011,6 +2011,6 @@ public class ControlStructureServiceUnitTest {
         assertThrows(Step2InvalidLayoutException.class,
                 () -> service.saveControlStructure(payload));
         verify(controlStructureLayoutService, never())
-                .insert(eq(analysisId), any(LayoutDocumentReadDto.class));
+                .save(eq(analysisId), any(LayoutDocumentReadDto.class));
     }
 }

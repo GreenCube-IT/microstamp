@@ -8,5 +8,5 @@ public interface ControlStructureLayoutService {
 
     LayoutDocumentReadDto findByAnalysisId (UUID analysisId);
 
-    void insert (UUID analysisId, LayoutDocumentReadDto insertDto);
+    void save (UUID analysisId, LayoutDocumentReadDto layoutDocument);
 }
