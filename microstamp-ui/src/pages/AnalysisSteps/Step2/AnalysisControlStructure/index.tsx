@@ -7,7 +7,11 @@ import { getStep2PDF } from "@http/Export";
 import { IAnalysisReadDto } from "@interfaces/IAnalysis";
 import { ISteps } from "@interfaces/ISteps";
 import { useCallback, useRef, useState } from "react";
-import { BiExport as PdfIcon } from "react-icons/bi";
+import {
+	BiChevronDown as ChevronDownIcon,
+	BiExport as PdfIcon,
+	BiImageAdd as ReplaceImageIcon
+} from "react-icons/bi";
 import { toast } from "sonner";
 import { useOutletContext } from "react-router-dom";
 import styles from "./AnalysisControlStructure.module.css";
@@ -16,6 +20,7 @@ import ConnectionsContainer from "./ConnectionsContainer";
 import ControlStructureImage from "./ControlStructureImage";
 import VisualControlStructure from "./VisualControlStructure";
 import type { VisualControlStructureActions } from "./VisualControlStructure";
+import type { CanvasExportFormat } from "./VisualControlStructure/canvas/exportCanvas";
 import { shouldConfirmCanvasNavigation } from "./controlStructureMode";
 
 function AnalysisControlStructure() {
@@ -29,9 +34,12 @@ function AnalysisControlStructure() {
 	const [canvasDirty, setCanvasDirty] = useState(false);
 	const [pendingModeChange, setPendingModeChange] = useState(false);
 	const [pendingAction, setPendingAction] = useState<"save" | "discard" | null>(null);
+	const [canvasActionsReady, setCanvasActionsReady] = useState(false);
+	const [exportMenuOpen, setExportMenuOpen] = useState(false);
 	const canvasActionsRef = useRef<VisualControlStructureActions | null>(null);
 	const registerCanvasActions = useCallback((actions: VisualControlStructureActions) => {
 		canvasActionsRef.current = actions;
+		setCanvasActionsReady(true);
 	}, []);
 	const handleModeChange = (nextMode: "forms" | "visual") => {
 		if (shouldConfirmCanvasNavigation(mode, nextMode, canvasDirty)) {
@@ -73,6 +81,19 @@ function AnalysisControlStructure() {
 	const cancelModeChange = () => {
 		if (pendingAction) return;
 		setPendingModeChange(false);
+	};
+	const handleCanvasExport = (format: CanvasExportFormat) => {
+		setExportMenuOpen(false);
+		const exportCanvas = canvasActionsRef.current?.export;
+		if (!exportCanvas) {
+			toast.warning("The canvas is not ready to export.");
+			return;
+		}
+		void exportCanvas(format);
+	};
+	const handleRequestImageReplacement = () => {
+		setExportMenuOpen(false);
+		canvasActionsRef.current?.requestImageReplacement();
 	};
 
 	/* - - - - - - - - - - - - - - - - - - - - - - */
@@ -120,8 +141,51 @@ function AnalysisControlStructure() {
 				aria-hidden={mode !== "visual"}
 			>
 				<div className={styles.workspace_header}>
-					<h1 id="visual-workspace-title">Visual control structure</h1>
-					<p>Model components and their control or feedback interactions.</p>
+					<div>
+						<h1 id="visual-workspace-title">Visual control structure</h1>
+						<p>Model components and their control or feedback interactions.</p>
+					</div>
+					{canvasActionsReady && (
+						<div className={styles.export_menu}>
+							<button
+								type="button"
+								className={styles.export_menu_trigger}
+								aria-expanded={exportMenuOpen}
+								onClick={() => setExportMenuOpen(open => !open)}
+							>
+								<PdfIcon aria-hidden="true" />
+								Export
+								<ChevronDownIcon aria-hidden="true" />
+							</button>
+							{exportMenuOpen && (
+								<div className={styles.export_menu_items}>
+									<button type="button" onClick={() => handleCanvasExport("png")}>
+										PNG
+									</button>
+									<button
+										type="button"
+										onClick={() => handleCanvasExport("png-transparent")}
+									>
+										PNG (transparent)
+									</button>
+									<button type="button" onClick={() => handleCanvasExport("jpeg")}>
+										JPEG
+									</button>
+									<button type="button" onClick={() => handleCanvasExport("pdf")}>
+										PDF
+									</button>
+									<span className={styles.export_menu_separator} />
+									<button
+										type="button"
+										onClick={handleRequestImageReplacement}
+									>
+										<ReplaceImageIcon aria-hidden="true" />
+										Replace saved Step 2 image
+									</button>
+								</div>
+							)}
+						</div>
+					)}
 				</div>
 				{visualEditorStarted && (
 					<VisualControlStructure

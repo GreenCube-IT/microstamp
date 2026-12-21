@@ -4,6 +4,11 @@ import {
 	getControlStructure,
 	saveControlStructure
 } from "@http/Step2/ControlStructures";
+import {
+	deleteControlStructureImage,
+	getControlStructureImages,
+	saveControlStructureImage
+} from "@http/Step2/ControlStructureImage";
 import type { IComponentType } from "@interfaces/IStep2/IComponent";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -11,6 +16,11 @@ import { toast } from "sonner";
 import CanvasToolbar from "./components/CanvasToolbar";
 import ComponentPalette from "./components/ComponentPalette";
 import PropertiesPanel from "./components/PropertiesPanel";
+import {
+	createControlStructureImageFile,
+	exportControlStructure
+} from "./canvas/exportCanvas";
+import type { CanvasExportFormat } from "./canvas/exportCanvas";
 import {
 	mapCanvasSnapshotToControlStructureInsertDto,
 	mapControlStructureToCanvasData
@@ -32,6 +42,8 @@ interface VisualControlStructureProps {
 export interface VisualControlStructureActions {
 	save: () => Promise<boolean>;
 	discard: () => Promise<boolean>;
+	export: (format: CanvasExportFormat) => Promise<void>;
+	requestImageReplacement: () => void;
 }
 
 function VisualControlStructure({
@@ -106,6 +118,8 @@ function LoadedVisualControlStructure({
 	const [clearConfirmationOpen, setClearConfirmationOpen] = useState(false);
 	const [isSaving, setIsSaving] = useState(false);
 	const [canonicalReloadRequired, setCanonicalReloadRequired] = useState(false);
+	const [isReplacingImage, setIsReplacingImage] = useState(false);
+	const [replaceImageConfirmationOpen, setReplaceImageConfirmationOpen] = useState(false);
 	const queryClient = useQueryClient();
 	const lastDataRef = useRef(initialData);
 	const editor = useVisualControlStructure({
@@ -236,12 +250,70 @@ function LoadedVisualControlStructure({
 			setIsSaving(false);
 		}
 	};
+	const handleExport = async (format: CanvasExportFormat) => {
+		const svg = editor.exportSvg();
+		if (!svg) {
+			toast.warning("Add content to the canvas before exporting.");
+			return;
+		}
+
+		try {
+			await exportControlStructure(svg, format);
+		} catch (error) {
+			console.error(error);
+			toast.error(
+				error instanceof Error
+					? `Could not export the control structure: ${error.message}`
+					: "Could not export the control structure."
+			);
+		}
+	};
+	const handleReplaceSavedImage = async () => {
+		const svg = editor.exportSvg();
+		if (!svg) {
+			toast.warning("Add content to the canvas before replacing the saved image.");
+			return;
+		}
+
+		setIsReplacingImage(true);
+		try {
+			const currentImages = await getControlStructureImages(analysisId);
+			const imageFile = await createControlStructureImageFile(svg);
+			await saveControlStructureImage(imageFile, analysisId);
+			const deletionResults = await Promise.allSettled(
+				currentImages.map(image => deleteControlStructureImage(image.id))
+			);
+			await queryClient.invalidateQueries({
+				queryKey: ["control-structure-image", analysisId]
+			});
+			setReplaceImageConfirmationOpen(false);
+
+			if (deletionResults.some(result => result.status === "rejected")) {
+				toast.error(
+					"The new image was uploaded, but one or more previous images could not be removed."
+				);
+				return;
+			}
+			toast.success("The saved Step 2 image was replaced.");
+		} catch (error) {
+			console.error(error);
+			toast.error(
+				error instanceof Error
+					? `Could not replace the saved Step 2 image: ${error.message}`
+					: "Could not replace the saved Step 2 image."
+			);
+		} finally {
+			setIsReplacingImage(false);
+		}
+	};
 	useEffect(() => {
 		onActionsReady({
 			save: handleSave,
-			discard: handleDiscard
+			discard: handleDiscard,
+			export: handleExport,
+			requestImageReplacement: () => setReplaceImageConfirmationOpen(true)
 		});
-	}, [onActionsReady, handleSave, handleDiscard]);
+	}, [onActionsReady, handleSave, handleDiscard, handleExport]);
 
 	return (
 		<div className={styles.editor}>
@@ -301,6 +373,17 @@ function LoadedVisualControlStructure({
 				onInteractionRemove={editor.onInteractionRemove}
 				onInteractionAdd={editor.onInteractionAdd}
 				onApply={editor.applyDraft}
+			/>
+			<ModalConfirm
+				open={replaceImageConfirmationOpen}
+				onClose={() => {
+					if (!isReplacingImage) setReplaceImageConfirmationOpen(false);
+				}}
+				onConfirm={handleReplaceSavedImage}
+				isLoading={isReplacingImage}
+				message="The image currently stored for this analysis in Step 2 will be replaced with a PNG of the current canvas. Continue?"
+				title="Replace saved Step 2 image"
+				btnText="Replace"
 			/>
 			<ModalConfirm
 				open={clearConfirmationOpen}

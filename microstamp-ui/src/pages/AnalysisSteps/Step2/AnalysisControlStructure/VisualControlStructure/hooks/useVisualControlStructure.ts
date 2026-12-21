@@ -316,6 +316,7 @@ export default function useVisualControlStructure({
 	return {
 		canvasContainerRef,
 		getSnapshot: () => canvasRef.current?.getSnapshot() ?? [],
+		exportSvg: () => canvasRef.current?.exportSvg() ?? null,
 		loadSnapshot: (snapshot: CanvasInitialData) =>
 			canvasRef.current?.loadSnapshot(snapshot),
 		components,

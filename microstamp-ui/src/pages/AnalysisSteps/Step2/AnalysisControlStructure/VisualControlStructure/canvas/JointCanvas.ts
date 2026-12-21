@@ -75,7 +75,48 @@ export interface JointCanvasApi {
 	zoomBy: (delta: number) => void;
 	resetView: () => void;
 	getSnapshot: () => CanvasSnapshotItem[];
+	exportSvg: () => { svg: string; width: number; height: number } | null;
 	dispose: () => void;
+}
+
+function getExportStyles(source: SVGElement, target: SVGElement) {
+	const styleProperties = [
+		"fill",
+		"fill-opacity",
+		"stroke",
+		"stroke-width",
+		"stroke-dasharray",
+		"stroke-linecap",
+		"stroke-linejoin",
+		"opacity",
+		"font-family",
+		"font-size",
+		"font-weight",
+		"text-anchor",
+		"dominant-baseline",
+		"display",
+		"visibility"
+	];
+	const computed = getComputedStyle(source);
+	styleProperties.forEach(property => {
+		const value = computed.getPropertyValue(property);
+		if (value) target.style.setProperty(property, value);
+	});
+}
+
+function cloneSvgWithComputedStyles(source: SVGSVGElement): SVGSVGElement {
+	const clone = source.cloneNode(true) as SVGSVGElement;
+	const sourceElements = [source, ...Array.from(source.querySelectorAll("*"))]
+		.filter((element): element is SVGElement => element instanceof SVGElement);
+	const clonedElements = [clone, ...Array.from(clone.querySelectorAll("*"))]
+		.filter((element): element is SVGElement => element instanceof SVGElement);
+
+	sourceElements.forEach((element, index) => {
+		const cloneElement = clonedElements[index];
+		if (cloneElement) getExportStyles(element, cloneElement);
+	});
+
+	return clone;
 }
 
 function createClientId() {
@@ -542,6 +583,45 @@ export function createJointCanvas(
 			callbacks.onZoomChange(100);
 		},
 		getSnapshot,
+		exportSvg: () => {
+			if (graph.getCells().length === 0) return null;
+
+			const contentBounds = ["cells", "labels"]
+				.map(layer => paper.getLayerNode(layer).getBBox())
+				.filter(bounds => bounds.width > 0 && bounds.height > 0);
+			if (contentBounds.length === 0) return null;
+
+			const left = Math.min(...contentBounds.map(bounds => bounds.x));
+			const top = Math.min(...contentBounds.map(bounds => bounds.y));
+			const right = Math.max(
+				...contentBounds.map(bounds => bounds.x + bounds.width)
+			);
+			const bottom = Math.max(
+				...contentBounds.map(bounds => bounds.y + bounds.height)
+			);
+
+			const padding = 24;
+			const width = Math.ceil(right - left + padding * 2);
+			const height = Math.ceil(bottom - top + padding * 2);
+			const svg = cloneSvgWithComputedStyles(paper.svg);
+			svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+			svg.setAttribute("width", String(width));
+			svg.setAttribute("height", String(height));
+			svg.setAttribute(
+				"viewBox",
+				`${left - padding} ${top - padding} ${width} ${height}`
+			);
+			svg.querySelectorAll(".joint-viewport").forEach(viewport => {
+				viewport.removeAttribute("transform");
+			});
+			svg.querySelector(".joint-tools")?.remove();
+			svg.querySelector(".joint-background")?.remove();
+			svg.querySelectorAll(".highlight-stroke").forEach(highlight => {
+				highlight.remove();
+			});
+
+			return { svg: new XMLSerializer().serializeToString(svg), width, height };
+		},
 		dispose: () => {
 			resizeObserver.disconnect();
 			host.removeEventListener("mousedown", onMouseDown);
