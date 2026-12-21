@@ -29,6 +29,9 @@ public class ConnectionStructureSync {
         for (FacadeConnectionInsertDto connection : context.getIncomingNewConnections()) {
             UUID connectionId = persistConnection(context, connection);
             context.getConnectionCodeToIdMap().put(connection.getCode(), connectionId);
+            if (connection.getCanvasId() != null) {
+                context.getConnectionCanvasIdToIdMap().put(connection.getCanvasId(), connectionId);
+            }
         }
     }
 

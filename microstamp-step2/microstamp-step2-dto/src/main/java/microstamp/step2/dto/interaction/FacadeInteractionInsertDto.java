@@ -15,6 +15,8 @@ public class FacadeInteractionInsertDto {
 
     private UUID id;
 
+    private UUID canvasId;
+
     @NotNull
     private String name;
 
@@ -23,6 +25,4 @@ public class FacadeInteractionInsertDto {
 
     @NotNull
     private InteractionType interactionType;
-
-    private UUID connectionId;
 }

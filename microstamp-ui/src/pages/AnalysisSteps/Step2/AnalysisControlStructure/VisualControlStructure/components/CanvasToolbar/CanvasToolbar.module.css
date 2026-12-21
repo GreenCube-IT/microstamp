@@ -22,3 +22,7 @@
 	font-size: 1.1rem;
 	font-variant-numeric: tabular-nums;
 }
+
+.save_action {
+	margin-left: auto;
+}

@@ -4,11 +4,9 @@ import microstamp.step2.dto.component.ComponentInsertDto;
 import microstamp.step2.dto.component.ComponentReadDto;
 import microstamp.step2.dto.component.ComponentUpdateDto;
 import microstamp.step2.dto.component.FacadeComponentInsertDto;
-import microstamp.step2.dto.environment.EnvironmentReadDto;
 import microstamp.step2.exception.Step2NotFoundException;
 import microstamp.step2.mapper.ControlStructureMapper;
 import microstamp.step2.service.ComponentService;
-import microstamp.step2.service.EnvironmentService;
 
 import java.util.*;
 
@@ -39,6 +37,9 @@ public class ComponentStructureSync {
 
             ComponentReadDto savedComponent = componentService.insertAfterAnalysisValidation(insertDto);
             context.getComponentCodeToIdMap().put(savedComponent.getCode(), savedComponent.getId());
+            if (component.getCanvasId() != null) {
+                context.getComponentCanvasIdToIdMap().put(component.getCanvasId(), savedComponent.getId());
+            }
         }
 
         relateFathersAfterBatchSave(context, componentsContainingFather);

@@ -18,6 +18,8 @@ public class FacadeComponentInsertDto {
 
     private UUID id;
 
+    private UUID canvasId;
+
     @NotBlank
     private String name;
 
@@ -27,8 +29,6 @@ public class FacadeComponentInsertDto {
     private Boolean isVisible;
 
     private String fatherCode;
-
-    private UUID fatherId;
 
     private Style border;
 

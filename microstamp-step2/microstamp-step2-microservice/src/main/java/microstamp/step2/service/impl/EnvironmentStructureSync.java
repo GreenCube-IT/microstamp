@@ -26,6 +26,10 @@ public class EnvironmentStructureSync {
             }
 
             context.getComponentCodeToIdMap().put(dbEnvironment.getCode(), dbEnvironment.getId());
+            if (context.getEnvironmentCanvasId() != null) {
+                context.getComponentCanvasIdToIdMap().put(
+                        context.getEnvironmentCanvasId(), dbEnvironment.getId());
+            }
         }
     }
 

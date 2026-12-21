@@ -19,6 +19,26 @@ export type {
 	IComponentUpdateDto
 };
 
+export type {
+	IControlStructureAnchorDto,
+	IControlStructureComponentLayoutDto,
+	IControlStructureConnectionLayoutDto,
+	IControlStructureInteractionLayoutDto,
+	IControlStructureLayoutDto,
+	IControlStructurePositionDto,
+	IControlStructureReadDto
+} from "./IControlStructureReadDto";
+export type {
+	IControlStructureComponentLayoutInsertDto,
+	IControlStructureComponentInsertDto,
+	IControlStructureConnectionLayoutInsertDto,
+	IControlStructureConnectionInsertDto,
+	IControlStructureInsertDto,
+	IControlStructureInteractionInsertDto,
+	IControlStructureInteractionLayoutInsertDto,
+	IControlStructureLayoutInsertDto
+} from "./IControlStructureInsertDto";
+
 /* - - - - - - - - - - - - - - - - - - - - - - */
 // * State DTOs
 

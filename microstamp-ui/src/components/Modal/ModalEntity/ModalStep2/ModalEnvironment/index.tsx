@@ -1,6 +1,7 @@
 import Button from "@components/Button";
 import { Checkbox } from "@components/FormField";
 import { ModalButtons, ModalContainer, ModalHeader, ModalProps } from "@components/Modal/Templates";
+import { controlStructureQueryKey } from "@http/Step2/ControlStructures";
 import { createEnvironment, deleteEnvironment } from "@http/Step2/Environment";
 import { IComponentReadDto, IComponentType } from "@interfaces/IStep2";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -36,6 +37,7 @@ function ModalEnvironment({ open, onClose, components, analysisId }: ModalEnviro
 	const { mutateAsync: requestCreateEnvironment, isPending: isCreating } = useMutation({
 		mutationFn: () => createEnvironment(analysisId),
 		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: controlStructureQueryKey(analysisId) });
 			queryClient.invalidateQueries({ queryKey: ["analysis-components"] });
 			queryClient.invalidateQueries({ queryKey: ["components-select-options"] });
 			toast.success("Environment added to analysis.");
@@ -49,6 +51,7 @@ function ModalEnvironment({ open, onClose, components, analysisId }: ModalEnviro
 	const { mutateAsync: requestDeleteEnvironment, isPending: isDeleting } = useMutation({
 		mutationFn: (id: string) => deleteEnvironment(id),
 		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: controlStructureQueryKey(analysisId) });
 			queryClient.invalidateQueries({ queryKey: ["analysis-components"] });
 			queryClient.invalidateQueries({ queryKey: ["components-select-options"] });
 			toast.success("Environment removed from analysis.");

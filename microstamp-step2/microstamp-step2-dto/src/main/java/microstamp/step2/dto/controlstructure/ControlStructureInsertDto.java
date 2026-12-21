@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import lombok.*;
 import microstamp.step2.dto.component.FacadeComponentInsertDto;
 import microstamp.step2.dto.connection.FacadeConnectionInsertDto;
+import microstamp.step2.dto.layout.LayoutDocumentInsertDto;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,4 +28,9 @@ public class ControlStructureInsertDto {
 
     @Valid
     private List<FacadeConnectionInsertDto> connections = new ArrayList<>();
+
+    private UUID environmentCanvasId;
+
+    @Valid
+    private LayoutDocumentInsertDto layout;
 }

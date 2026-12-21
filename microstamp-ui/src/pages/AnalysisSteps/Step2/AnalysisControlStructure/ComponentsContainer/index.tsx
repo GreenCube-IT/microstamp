@@ -7,6 +7,7 @@ import {
 	getComponents,
 	updateComponent
 } from "@http/Step2/Components";
+import { controlStructureQueryKey } from "@http/Step2/ControlStructures";
 import {
 	IComponentBorder,
 	IComponentFormData,
@@ -42,6 +43,7 @@ function ComponentsContainer({ analysisId }: ComponentsContainerProps) {
 	const { mutateAsync: requestCreateComponent, isPending: isCreating } = useMutation({
 		mutationFn: (component: IComponentInsertDto) => createComponent(component),
 		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: controlStructureQueryKey(analysisId) });
 			queryClient.invalidateQueries({ queryKey: ["analysis-components"] });
 			queryClient.invalidateQueries({ queryKey: ["components-select-options"] });
 			toast.success("Component created.");
@@ -73,6 +75,7 @@ function ComponentsContainer({ analysisId }: ComponentsContainerProps) {
 		mutationFn: ({ id, component }: { id: string; component: IComponentUpdateDto }) =>
 			updateComponent(id, component),
 		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: controlStructureQueryKey(analysisId) });
 			queryClient.invalidateQueries({ queryKey: ["analysis-components"] });
 			queryClient.invalidateQueries({ queryKey: ["components-select-options"] });
 			toast.success("Component updated.");
@@ -108,6 +111,7 @@ function ComponentsContainer({ analysisId }: ComponentsContainerProps) {
 	const { mutateAsync: requestDeleteComponent, isPending: isDeleting } = useMutation({
 		mutationFn: (id: string) => deleteComponent(id),
 		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: controlStructureQueryKey(analysisId) });
 			queryClient.invalidateQueries({ queryKey: ["analysis-components"] });
 			queryClient.invalidateQueries({ queryKey: ["components-select-options"] });
 			toast.success("Component deleted.");

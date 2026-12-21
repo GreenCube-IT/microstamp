@@ -34,19 +34,22 @@ public class ControlStructureContext {
     private final Set<UUID> incomingExistingInteractionIds = new HashSet<>();
     private final Map<String, UUID> componentCodeToIdMap = new HashMap<>();
     private final Map<String, UUID> connectionCodeToIdMap = new HashMap<>();
+    private final Map<UUID, UUID> componentCanvasIdToIdMap = new HashMap<>();
+    private final Map<UUID, UUID> connectionCanvasIdToIdMap = new HashMap<>();
+    private final Map<UUID, UUID> interactionCanvasIdToIdMap = new HashMap<>();
+    private final UUID environmentCanvasId;
 
     public ControlStructureContext(
             ControlStructureInsertDto dto,
-            List<ComponentReadDto> dbComponents,
-            List<ConnectionReadDto> dbConnections,
-            List<InteractionReadDto> dbInteractions) {
+            DatabaseDomainElements dbState) {
         this.analysisId = dto.getAnalysisId();
 
         this.environmentIncluded = dto.isEnvironmentIncluded();
+        this.environmentCanvasId = dto.getEnvironmentCanvasId();
 
-        this.dbInteractions = dbInteractions;
-        this.dbConnections = dbConnections;
-        this.dbComponents = dbComponents;
+        this.dbInteractions = dbState.getDbInteractions();
+        this.dbConnections = dbState.getDbConnections();
+        this.dbComponents = dbState.getDbComponents();
 
         fillConnectionByIdMap();
         fillComponentByIdMap();

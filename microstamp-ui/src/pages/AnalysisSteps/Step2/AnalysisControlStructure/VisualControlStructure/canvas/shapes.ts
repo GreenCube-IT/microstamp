@@ -178,10 +178,11 @@ export function createInteractionLabels(
 					ry: 3
 				}
 			},
-			position: existingPositions.get(interaction.clientId) ?? {
-				distance,
-				offset: { x: 0, y: index % 2 === 0 ? -12 : 12 }
-			}
+			position: existingPositions.get(interaction.clientId) ??
+				interaction.labelPosition ?? {
+					distance,
+					offset: { x: 0, y: index % 2 === 0 ? -12 : 12 }
+				}
 		};
 	});
 }
@@ -228,19 +229,6 @@ export function createAnchorTool(end: joint.dia.LinkEnd) {
 export function createAnchorToolsView() {
 	return new joint.dia.ToolsView({
 		tools: [createAnchorTool("source"), createAnchorTool("target")]
-	});
-}
-
-export function setSideRatioAnchor(linkView: joint.dia.LinkView, end: joint.dia.LinkEnd) {
-	const endView = linkView.getEndView(end);
-	if (!endView || !endView.model.isElement()) return;
-
-	const bbox = endView.model.getBBox();
-	const point = linkView.getEndAnchor(end);
-	const anchor = pointToSideRatio(bbox, point);
-	linkView.model.prop(`${end}/anchor`, {
-		name: "sideRatio",
-		args: anchor
 	});
 }
 

@@ -2,6 +2,7 @@ import Button from "@components/Button";
 import IconButton from "@components/Button/IconButton";
 import {
 	BiReset as ResetIcon,
+	BiSave as SaveIcon,
 	BiTrash as DeleteIcon,
 	BiZoomIn as ZoomInIcon,
 	BiZoomOut as ZoomOutIcon
@@ -16,6 +17,9 @@ interface CanvasToolbarProps {
 	onZoomIn: () => void;
 	onDelete: () => void;
 	onClear: () => void;
+	onSave: () => void;
+	isSaving: boolean;
+	saveLabel: string;
 }
 
 function CanvasToolbar({
@@ -25,7 +29,10 @@ function CanvasToolbar({
 	onZoomOut,
 	onZoomIn,
 	onDelete,
-	onClear
+	onClear,
+	onSave,
+	isSaving,
+	saveLabel
 }: CanvasToolbarProps) {
 	return (
 		<div className={styles.toolbar} aria-label="Canvas controls">
@@ -60,6 +67,16 @@ function CanvasToolbar({
 			<Button size="small" variant="dark" onClick={onClear}>
 				Clear
 			</Button>
+			<div className={styles.save_action}>
+				<Button
+					size="small"
+					onClick={onSave}
+					isLoading={isSaving}
+					icon={SaveIcon}
+				>
+					{saveLabel}
+				</Button>
+			</div>
 		</div>
 	);
 }

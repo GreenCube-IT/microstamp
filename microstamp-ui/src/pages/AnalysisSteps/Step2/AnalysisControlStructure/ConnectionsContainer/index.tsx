@@ -8,6 +8,7 @@ import {
 	getConnections,
 	updateConnection
 } from "@http/Step2/Connections";
+import { controlStructureQueryKey } from "@http/Step2/ControlStructures";
 import {
 	IConnectionFormData,
 	IConnectionInsertDto,
@@ -37,6 +38,7 @@ function ConnectionsContainer({ analysisId }: ConnectionsContainerProps) {
 	const { mutateAsync: requestCreateConnection, isPending: isCreating } = useMutation({
 		mutationFn: (connection: IConnectionInsertDto) => createConnection(connection),
 		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: controlStructureQueryKey(analysisId) });
 			queryClient.invalidateQueries({ queryKey: ["analysis-connections"] });
 			toast.success("Connection created.");
 		},
@@ -66,6 +68,7 @@ function ConnectionsContainer({ analysisId }: ConnectionsContainerProps) {
 		mutationFn: ({ id, connection }: { id: string; connection: IConnectionUpdateDto }) =>
 			updateConnection(id, connection),
 		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: controlStructureQueryKey(analysisId) });
 			queryClient.invalidateQueries({ queryKey: ["analysis-connections"] });
 			toast.success("Connection updated.");
 		},
@@ -96,6 +99,7 @@ function ConnectionsContainer({ analysisId }: ConnectionsContainerProps) {
 	const { mutateAsync: requestDeleteConnection, isPending: isDeleting } = useMutation({
 		mutationFn: (id: string) => deleteConnection(id),
 		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: controlStructureQueryKey(analysisId) });
 			queryClient.invalidateQueries({ queryKey: ["analysis-connections"] });
 			toast.success("Connection deleted.");
 		},
@@ -139,6 +143,7 @@ function ConnectionsContainer({ analysisId }: ConnectionsContainerProps) {
 							<ConnectionItem
 								key={connection.id}
 								connection={connection}
+								analysisId={analysisId}
 								modalDeleteConnection={toggleModalDeleteConnection}
 								modalUpdateConnection={toggleModalUpdateConnection}
 								selectConnection={setSelectedConnection}
