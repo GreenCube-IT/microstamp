@@ -4,13 +4,13 @@ import microstamp.step2.dto.component.ComponentReadDto;
 import microstamp.step2.dto.connection.ConnectionReadDto;
 import microstamp.step2.dto.controlstructure.ControlStructureInsertDto;
 import microstamp.step2.dto.interaction.InteractionReadDto;
+import microstamp.step2.dto.layout.AnchorInsertDto;
 import microstamp.step2.dto.layout.ComponentLayoutInsertDto;
 import microstamp.step2.dto.layout.ConnectionLayoutInsertDto;
 import microstamp.step2.dto.layout.InteractionLayoutInsertDto;
 import microstamp.step2.dto.layout.LayoutDocumentInsertDto;
 import microstamp.step2.dto.layout.LayoutDocumentReadDto;
 import microstamp.step2.exception.Step2InvalidLayoutException;
-import microstamp.step2.layout.Anchor;
 import microstamp.step2.layout.ComponentLayout;
 import microstamp.step2.layout.ConnectionLayout;
 import microstamp.step2.layout.ControlStructureLayoutDocument;
@@ -61,8 +61,8 @@ class ControlStructureLayoutResolverUnitTest {
         componentLayout.setDimensions(new Dimensions(180.0, 72.0));
         ConnectionLayoutInsertDto connectionLayout = new ConnectionLayoutInsertDto();
         connectionLayout.setConnectionId(connectionId);
-        connectionLayout.setSourceAnchor(new Anchor(top, 0.5));
-        connectionLayout.setTargetAnchor(new Anchor(left, 0.25));
+        connectionLayout.setSourceAnchor(new AnchorInsertDto(top, 0.5));
+        connectionLayout.setTargetAnchor(new AnchorInsertDto(left, 0.25));
         InteractionLayoutInsertDto interactionLayout = new InteractionLayoutInsertDto();
         interactionLayout.setCanvasId(interactionCanvasId);
         interactionLayout.setDistance(0.4);
@@ -83,6 +83,91 @@ class ControlStructureLayoutResolverUnitTest {
         assertEquals(top, result.getConnectionLayouts().getFirst().getSourceAnchor().getSide());
         assertEquals(interactionId, result.getInteractionLayouts().getFirst().getInteractionId());
         assertEquals(0.4, result.getInteractionLayouts().getFirst().getDistance());
+    }
+
+    @Test
+    void acceptsValidLayoutValuesIncludingBoundaryRatios() {
+        ComponentLayoutInsertDto component = new ComponentLayoutInsertDto();
+        component.setPosition(new Position(-30.0, 0.0));
+        component.setDimensions(new Dimensions(1.0, 1.0));
+        ConnectionLayoutInsertDto connection = new ConnectionLayoutInsertDto();
+        connection.setSourceAnchor(new AnchorInsertDto(top, 0.0));
+        connection.setTargetAnchor(new AnchorInsertDto(left, 1.0));
+        InteractionLayoutInsertDto interaction = new InteractionLayoutInsertDto();
+        interaction.setDistance(1.0);
+        interaction.setLayoutOffset(new Position(0.0, -12.0));
+
+        resolver.validateForWrite(new LayoutDocumentInsertDto(
+                1, List.of(component), List.of(connection), List.of(interaction)));
+    }
+
+    @Test
+    void rejectsUnsupportedSchemaVersions() {
+        LayoutDocumentInsertDto layout = new LayoutDocumentInsertDto(
+                2, List.of(), List.of(), List.of());
+
+        assertThrows(Step2InvalidLayoutException.class,
+                () -> resolver.validateForWrite(layout));
+    }
+
+    @Test
+    void rejectsMissingAndNonFiniteComponentGeometry() {
+        ComponentLayoutInsertDto missingPositionCoordinate = new ComponentLayoutInsertDto();
+        missingPositionCoordinate.setPosition(new Position(null, 10.0));
+        missingPositionCoordinate.setDimensions(new Dimensions(100.0, 50.0));
+
+        ComponentLayoutInsertDto infiniteDimension = new ComponentLayoutInsertDto();
+        infiniteDimension.setPosition(new Position(0.0, 0.0));
+        infiniteDimension.setDimensions(new Dimensions(Double.POSITIVE_INFINITY, 50.0));
+
+        assertInvalidGeometry(missingPositionCoordinate);
+        assertInvalidGeometry(infiniteDimension);
+    }
+
+    @Test
+    void rejectsMissingOrOutOfRangeAnchors() {
+        ConnectionLayoutInsertDto missingAnchor = new ConnectionLayoutInsertDto();
+        missingAnchor.setTargetAnchor(new AnchorInsertDto(left, 0.5));
+
+        ConnectionLayoutInsertDto invalidRatio = new ConnectionLayoutInsertDto();
+        invalidRatio.setSourceAnchor(new AnchorInsertDto(top, 1.1));
+        invalidRatio.setTargetAnchor(new AnchorInsertDto(left, 0.5));
+
+        assertInvalidConnectionLayout(missingAnchor);
+        assertInvalidConnectionLayout(invalidRatio);
+    }
+
+    @Test
+    void rejectsMissingOrOutOfRangeInteractionLayoutValues() {
+        InteractionLayoutInsertDto missingDistance = new InteractionLayoutInsertDto();
+        missingDistance.setLayoutOffset(new Position(0.0, 0.0));
+
+        InteractionLayoutInsertDto invalidOffset = new InteractionLayoutInsertDto();
+        invalidOffset.setDistance(0.5);
+        invalidOffset.setLayoutOffset(new Position(Double.NaN, 0.0));
+
+        InteractionLayoutInsertDto outOfRangeDistance = new InteractionLayoutInsertDto();
+        outOfRangeDistance.setDistance(-0.1);
+        outOfRangeDistance.setLayoutOffset(new Position(0.0, 0.0));
+
+        assertInvalidInteractionLayout(missingDistance);
+        assertInvalidInteractionLayout(invalidOffset);
+        assertInvalidInteractionLayout(outOfRangeDistance);
+    }
+
+    @Test
+    void resolveForWriteRejectsInvalidDistanceAsInvalidLayout() {
+        InteractionLayoutInsertDto interaction = new InteractionLayoutInsertDto();
+        interaction.setInteractionId(UUID.randomUUID());
+        interaction.setDistance(1.1);
+        interaction.setLayoutOffset(new Position(0.0, 0.0));
+
+        assertThrows(Step2InvalidLayoutException.class,
+                () -> resolver.resolveForWrite(
+                        new LayoutDocumentInsertDto(
+                                1, List.of(), List.of(), List.of(interaction)),
+                        newContext(UUID.randomUUID()),
+                        domainElements(List.of(), List.of(), List.of())));
     }
 
     @Test
@@ -152,5 +237,23 @@ class ControlStructureLayoutResolverUnitTest {
                 .dbConnections(connections)
                 .dbInteractions(interactions)
                 .build();
+    }
+
+    private void assertInvalidGeometry(ComponentLayoutInsertDto component) {
+        assertThrows(Step2InvalidLayoutException.class,
+                () -> resolver.validateForWrite(new LayoutDocumentInsertDto(
+                        1, List.of(component), List.of(), List.of())));
+    }
+
+    private void assertInvalidConnectionLayout(ConnectionLayoutInsertDto connection) {
+        assertThrows(Step2InvalidLayoutException.class,
+                () -> resolver.validateForWrite(new LayoutDocumentInsertDto(
+                        1, List.of(), List.of(connection), List.of())));
+    }
+
+    private void assertInvalidInteractionLayout(InteractionLayoutInsertDto interaction) {
+        assertThrows(Step2InvalidLayoutException.class,
+                () -> resolver.validateForWrite(new LayoutDocumentInsertDto(
+                        1, List.of(), List.of(), List.of(interaction))));
     }
 }

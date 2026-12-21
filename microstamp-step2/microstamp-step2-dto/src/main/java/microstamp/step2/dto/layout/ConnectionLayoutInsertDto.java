@@ -2,7 +2,6 @@ package microstamp.step2.dto.layout;
 
 import jakarta.validation.Valid;
 import lombok.*;
-import microstamp.step2.layout.Anchor;
 
 import java.util.UUID;
 
@@ -16,8 +15,8 @@ public class ConnectionLayoutInsertDto {
     private UUID canvasId;
 
     @Valid
-    private Anchor sourceAnchor;
+    private AnchorInsertDto sourceAnchor;
 
     @Valid
-    private Anchor targetAnchor;
+    private AnchorInsertDto targetAnchor;
 }

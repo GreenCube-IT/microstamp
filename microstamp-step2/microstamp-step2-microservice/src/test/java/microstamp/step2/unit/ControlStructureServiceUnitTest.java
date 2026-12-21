@@ -13,11 +13,13 @@ import microstamp.step2.dto.connection.FacadeConnectionInsertDto;
 import microstamp.step2.dto.environment.EnvironmentReadDto;
 import microstamp.step2.dto.interaction.FacadeInteractionInsertDto;
 import microstamp.step2.dto.interaction.InteractionReadDto;
+import microstamp.step2.dto.layout.AnchorInsertDto;
 import microstamp.step2.dto.layout.ComponentLayoutInsertDto;
 import microstamp.step2.dto.layout.ConnectionLayoutInsertDto;
 import microstamp.step2.dto.layout.LayoutDocumentReadDto;
 import microstamp.step2.dto.layout.LayoutDocumentInsertDto;
 import microstamp.step2.dto.layout.InteractionLayoutInsertDto;
+import microstamp.step2.enumeration.LayoutAnchorSide;
 import microstamp.step2.exception.Step2InvalidLayoutException;
 import microstamp.step2.exception.Step2NotFoundException;
 import microstamp.step2.layout.ComponentLayout;
@@ -1789,6 +1791,8 @@ public class ControlStructureServiceUnitTest {
     void rejectsLayoutReferencesToComponentsOutsideTheAnalysis() {
         ComponentLayoutInsertDto componentLayout = new ComponentLayoutInsertDto();
         componentLayout.setComponentId(UUID.randomUUID());
+        componentLayout.setPosition(new Position(0.0, 0.0));
+        componentLayout.setDimensions(new Dimensions(100.0, 50.0));
 
         assertInvalidLayout(new LayoutDocumentInsertDto(
                 1, List.of(componentLayout), List.of(), List.of()));
@@ -1798,6 +1802,8 @@ public class ControlStructureServiceUnitTest {
     void rejectsLayoutReferencesToConnectionsOutsideTheAnalysis() {
         ConnectionLayoutInsertDto connectionLayout = new ConnectionLayoutInsertDto();
         connectionLayout.setConnectionId(UUID.randomUUID());
+        connectionLayout.setSourceAnchor(new AnchorInsertDto(LayoutAnchorSide.top, 0.5));
+        connectionLayout.setTargetAnchor(new AnchorInsertDto(LayoutAnchorSide.bottom, 0.5));
 
         assertInvalidLayout(new LayoutDocumentInsertDto(
                 1, List.of(), List.of(connectionLayout), List.of()));
@@ -1808,6 +1814,7 @@ public class ControlStructureServiceUnitTest {
         InteractionLayoutInsertDto interactionLayout = new InteractionLayoutInsertDto();
         interactionLayout.setInteractionId(UUID.randomUUID());
         interactionLayout.setDistance(0.5);
+        interactionLayout.setLayoutOffset(new Position(0.0, 0.0));
 
         assertInvalidLayout(new LayoutDocumentInsertDto(
                 1, List.of(), List.of(), List.of(interactionLayout)));
@@ -1817,6 +1824,8 @@ public class ControlStructureServiceUnitTest {
     void rejectsLayoutReferencesToUnknownCanvasIds() {
         ComponentLayoutInsertDto componentLayout = new ComponentLayoutInsertDto();
         componentLayout.setCanvasId(UUID.randomUUID());
+        componentLayout.setPosition(new Position(0.0, 0.0));
+        componentLayout.setDimensions(new Dimensions(100.0, 50.0));
 
         assertInvalidLayout(new LayoutDocumentInsertDto(
                 1, List.of(componentLayout), List.of(), List.of()));
@@ -1827,13 +1836,34 @@ public class ControlStructureServiceUnitTest {
         ComponentLayoutInsertDto componentLayout = new ComponentLayoutInsertDto();
         componentLayout.setComponentId(UUID.randomUUID());
         componentLayout.setCanvasId(UUID.randomUUID());
+        componentLayout.setPosition(new Position(0.0, 0.0));
+        componentLayout.setDimensions(new Dimensions(100.0, 50.0));
 
         assertInvalidLayout(new LayoutDocumentInsertDto(
                 1, List.of(componentLayout), List.of(), List.of()));
 
         ComponentLayoutInsertDto missingIdentifier = new ComponentLayoutInsertDto();
+        missingIdentifier.setPosition(new Position(0.0, 0.0));
+        missingIdentifier.setDimensions(new Dimensions(100.0, 50.0));
         assertInvalidLayout(new LayoutDocumentInsertDto(
                 1, List.of(missingIdentifier), List.of(), List.of()));
+    }
+
+    @Test
+    void rejectsUnsupportedLayoutSchemaBeforeReadingDomainState() {
+        UUID analysisId = UUID.randomUUID();
+        ControlStructureInsertDto payload = ControlStructureInsertDto.builder()
+                .analysisId(analysisId)
+                .components(List.of())
+                .connections(List.of())
+                .layout(new LayoutDocumentInsertDto(2, List.of(), List.of(), List.of()))
+                .build();
+
+        assertThrows(Step2InvalidLayoutException.class,
+                () -> service.saveControlStructure(payload));
+        verify(componentService, never()).findByAnalysisId(any());
+        verify(connectionService, never()).findByAnalysisId(any());
+        verify(interactionService, never()).findByAnalysisId(any());
     }
 
     @Test
@@ -1912,6 +1942,8 @@ public class ControlStructureServiceUnitTest {
         componentLayout.setDimensions(new Dimensions(280.0, 140.0));
         ConnectionLayoutInsertDto connectionLayout = new ConnectionLayoutInsertDto();
         connectionLayout.setCanvasId(connectionCanvasId);
+        connectionLayout.setSourceAnchor(new AnchorInsertDto(LayoutAnchorSide.top, 0.5));
+        connectionLayout.setTargetAnchor(new AnchorInsertDto(LayoutAnchorSide.bottom, 0.5));
         InteractionLayoutInsertDto interactionLayout = new InteractionLayoutInsertDto();
         interactionLayout.setCanvasId(interactionCanvasId);
         interactionLayout.setDistance(0.5);

@@ -47,6 +47,10 @@ public class ControlStructureServiceImpl implements ControlStructureService {
         UUID analysisId = dto.getAnalysisId();
         microStampAuthClient.getAnalysisById(analysisId);
 
+        if (dto.getLayout() != null) {
+            layoutResolver.validateForWrite(dto.getLayout());
+        }
+
         DatabaseDomainElements dbElements = getDbElements(analysisId);
 
         ControlStructureContext context = new ControlStructureContext(

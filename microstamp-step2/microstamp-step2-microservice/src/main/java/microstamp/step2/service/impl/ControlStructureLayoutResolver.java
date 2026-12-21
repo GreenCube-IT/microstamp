@@ -3,12 +3,14 @@ package microstamp.step2.service.impl;
 import microstamp.step2.dto.component.ComponentReadDto;
 import microstamp.step2.dto.connection.ConnectionReadDto;
 import microstamp.step2.dto.interaction.InteractionReadDto;
+import microstamp.step2.dto.layout.AnchorInsertDto;
 import microstamp.step2.dto.layout.ComponentLayoutInsertDto;
 import microstamp.step2.dto.layout.ConnectionLayoutInsertDto;
 import microstamp.step2.dto.layout.InteractionLayoutInsertDto;
 import microstamp.step2.dto.layout.LayoutDocumentInsertDto;
 import microstamp.step2.dto.layout.LayoutDocumentReadDto;
 import microstamp.step2.exception.Step2InvalidLayoutException;
+import microstamp.step2.layout.Anchor;
 import microstamp.step2.layout.ComponentLayout;
 import microstamp.step2.layout.ConnectionLayout;
 import microstamp.step2.layout.ControlStructureLayoutDocument;
@@ -27,10 +29,62 @@ import java.util.UUID;
 
 public class ControlStructureLayoutResolver {
 
+    private static final int SUPPORTED_SCHEMA_VERSION = 1;
+
+    public void validateForWrite(LayoutDocumentInsertDto layout) {
+        if (layout == null) {
+            throw new Step2InvalidLayoutException("Layout document is required");
+        }
+        if (layout.getSchemaVersion() != SUPPORTED_SCHEMA_VERSION) {
+            throw new Step2InvalidLayoutException(
+                    "Unsupported layout schema version: " + layout.getSchemaVersion());
+        }
+        if (layout.getComponentLayouts() == null
+                || layout.getConnectionLayouts() == null
+                || layout.getInteractionLayouts() == null) {
+            throw new Step2InvalidLayoutException("Layout collections are required");
+        }
+
+        for (int i = 0; i < layout.getComponentLayouts().size(); i++) {
+            ComponentLayoutInsertDto component = layout.getComponentLayouts().get(i);
+            if (component == null) {
+                throw new Step2InvalidLayoutException(
+                        "Component layout entry at index " + i + " is required");
+            }
+            validatePosition(component.getPosition(), "componentLayouts[" + i + "].position");
+            validateDimensions(component.getDimensions(), "componentLayouts[" + i + "].dimensions");
+        }
+
+        for (int i = 0; i < layout.getConnectionLayouts().size(); i++) {
+            ConnectionLayoutInsertDto connection = layout.getConnectionLayouts().get(i);
+            if (connection == null) {
+                throw new Step2InvalidLayoutException(
+                        "Connection layout entry at index " + i + " is required");
+            }
+            validateAnchor(connection.getSourceAnchor(),
+                    "connectionLayouts[" + i + "].sourceAnchor");
+            validateAnchor(connection.getTargetAnchor(),
+                    "connectionLayouts[" + i + "].targetAnchor");
+        }
+
+        for (int i = 0; i < layout.getInteractionLayouts().size(); i++) {
+            InteractionLayoutInsertDto interaction = layout.getInteractionLayouts().get(i);
+            if (interaction == null) {
+                throw new Step2InvalidLayoutException(
+                        "Interaction layout entry at index " + i + " is required");
+            }
+            validateRange(interaction.getDistance(), "interactionLayouts[" + i + "].distance");
+            validatePosition(interaction.getLayoutOffset(),
+                    "interactionLayouts[" + i + "].layoutOffset");
+        }
+    }
+
     public LayoutDocumentReadDto resolveForWrite(
             LayoutDocumentInsertDto layout,
             ControlStructureContext context,
             DatabaseDomainElements synchronizedElements) {
+        validateForWrite(layout);
+
         Set<UUID> validComponentIds = new HashSet<>();
         for (ComponentReadDto component : synchronizedElements.getDbComponents()) {
             validComponentIds.add(component.getId());
@@ -120,8 +174,8 @@ public class ControlStructureLayoutResolver {
                 "connection");
         return new ConnectionLayout(
                 connectionId,
-                layout.getSourceAnchor(),
-                layout.getTargetAnchor());
+                toAnchor(layout.getSourceAnchor()),
+                toAnchor(layout.getTargetAnchor()));
     }
 
     private InteractionLayout toInteractionLayout(
@@ -169,6 +223,56 @@ public class ControlStructureLayoutResolver {
 
     private Position copyPosition(Position position) {
         return position == null ? null : new Position(position.getX(), position.getY());
+    }
+
+    private Anchor toAnchor(AnchorInsertDto anchor) {
+        return new Anchor(anchor.getSide(), anchor.getRatio());
+    }
+
+    private void validatePosition(Position position, String field) {
+        if (position == null) {
+            throw new Step2InvalidLayoutException(field + " is required");
+        }
+        validateFinite(position.getX(), field + ".x");
+        validateFinite(position.getY(), field + ".y");
+    }
+
+    private void validateDimensions(Dimensions dimensions, String field) {
+        if (dimensions == null) {
+            throw new Step2InvalidLayoutException(field + " is required");
+        }
+        validatePositiveFinite(dimensions.getWidth(), field + ".width");
+        validatePositiveFinite(dimensions.getHeight(), field + ".height");
+    }
+
+    private void validateAnchor(AnchorInsertDto anchor, String field) {
+        if (anchor == null) {
+            throw new Step2InvalidLayoutException(field + " is required");
+        }
+        if (anchor.getSide() == null) {
+            throw new Step2InvalidLayoutException(field + ".side is required");
+        }
+        validateRange(anchor.getRatio(), field + ".ratio");
+    }
+
+    private void validateRange(Double value, String field) {
+        validateFinite(value, field);
+        if (value < 0.0 || value > 1.0) {
+            throw new Step2InvalidLayoutException(field + " must be between 0 and 1");
+        }
+    }
+
+    private void validatePositiveFinite(Double value, String field) {
+        validateFinite(value, field);
+        if (value <= 0.0) {
+            throw new Step2InvalidLayoutException(field + " must be greater than 0");
+        }
+    }
+
+    private void validateFinite(Double value, String field) {
+        if (value == null || !Double.isFinite(value)) {
+            throw new Step2InvalidLayoutException(field + " must be a finite number");
+        }
     }
 
     private Dimensions copyDimensions(Dimensions dimensions) {
