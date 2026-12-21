@@ -20,7 +20,10 @@ import microstamp.step2.dto.layout.LayoutDocumentInsertDto;
 import microstamp.step2.dto.layout.InteractionLayoutInsertDto;
 import microstamp.step2.exception.Step2InvalidLayoutException;
 import microstamp.step2.exception.Step2NotFoundException;
+import microstamp.step2.layout.ComponentLayout;
+import microstamp.step2.layout.ConnectionLayout;
 import microstamp.step2.layout.Dimensions;
+import microstamp.step2.layout.InteractionLayout;
 import microstamp.step2.layout.Position;
 import microstamp.step2.service.ComponentService;
 import microstamp.step2.service.ConnectionService;
@@ -1225,7 +1228,6 @@ public class ControlStructureServiceUnitTest {
                 .code("C.02")
                 .isVisible(true)
                 .fatherCode(null)
-                .fatherId(null)
                 .border(SOLID)
                 .type(CONTROLLED_PROCESS)
                 .build();
@@ -1727,6 +1729,60 @@ public class ControlStructureServiceUnitTest {
         inOrder.verify(interactionService).insert(any());
         inOrder.verify(componentService).findByAnalysisId(analysisId);
         inOrder.verify(connectionService).findByAnalysisId(analysisId);
+    }
+
+    @Test
+    void filtersStaleLayoutReferencesFromPutResponseAfterDomainEntitiesAreRemoved() {
+        UUID analysisId = UUID.randomUUID();
+        UUID removedComponentId = UUID.randomUUID();
+        UUID removedConnectionId = UUID.randomUUID();
+        UUID removedInteractionId = UUID.randomUUID();
+
+        ComponentReadDto removedComponent = ComponentReadDto.builder()
+                .id(removedComponentId)
+                .code("C.01")
+                .build();
+        ConnectionReadDto removedConnection = ConnectionReadDto.builder()
+                .id(removedConnectionId)
+                .code("Cn.01")
+                .build();
+        InteractionReadDto removedInteraction = InteractionReadDto.builder()
+                .id(removedInteractionId)
+                .code("I.01")
+                .build();
+        ComponentLayout componentLayout = new ComponentLayout();
+        componentLayout.setComponentId(removedComponentId);
+        ConnectionLayout connectionLayout = new ConnectionLayout(removedConnectionId, null, null);
+        InteractionLayout interactionLayout =
+                new InteractionLayout(removedInteractionId, 0.5, null);
+        LayoutDocumentReadDto storedLayout = LayoutDocumentReadDto.builder()
+                .schemaVersion(1)
+                .componentLayouts(List.of(componentLayout))
+                .connectionLayouts(List.of(connectionLayout))
+                .interactionLayouts(List.of(interactionLayout))
+                .build();
+
+        when(componentService.findByAnalysisId(analysisId))
+                .thenReturn(List.of(removedComponent), List.of());
+        when(connectionService.findByAnalysisId(analysisId))
+                .thenReturn(List.of(removedConnection), List.of());
+        when(interactionService.findByAnalysisId(analysisId))
+                .thenReturn(List.of(removedInteraction), List.of());
+        when(controlStructureLayoutService.findByAnalysisId(analysisId)).thenReturn(storedLayout);
+
+        ControlStructureReadDto result = service.saveControlStructure(
+                ControlStructureInsertDto.builder()
+                        .analysisId(analysisId)
+                        .components(List.of())
+                        .connections(List.of())
+                        .build());
+
+        assertNotNull(result.getLayout());
+        assertTrue(result.getComponents().isEmpty());
+        assertTrue(result.getConnections().isEmpty());
+        assertTrue(result.getLayout().getComponentLayouts().isEmpty());
+        assertTrue(result.getLayout().getConnectionLayouts().isEmpty());
+        assertTrue(result.getLayout().getInteractionLayouts().isEmpty());
     }
 
     @Test

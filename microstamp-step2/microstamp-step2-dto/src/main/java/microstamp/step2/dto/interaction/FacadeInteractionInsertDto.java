@@ -25,6 +25,4 @@ public class FacadeInteractionInsertDto {
 
     @NotNull
     private InteractionType interactionType;
-
-    private UUID connectionId;
 }

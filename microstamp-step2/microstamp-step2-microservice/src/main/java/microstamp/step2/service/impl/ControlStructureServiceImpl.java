@@ -73,18 +73,26 @@ public class ControlStructureServiceImpl implements ControlStructureService {
         componentSync.cleanUpRemoved(context);
         environmentSync.cleanUpRemoved(context);
 
+        DatabaseDomainElements synchronizedElements = getDbElements(analysisId);
         if (dto.getLayout() != null) {
-            DatabaseDomainElements synchronizedElements = getDbElements(analysisId);
             LayoutDocumentReadDto resolvedLayout = layoutResolver.resolveForWrite(
                     dto.getLayout(), context, synchronizedElements);
             controlStructureLayoutService.save(analysisId, resolvedLayout);
         }
 
+        LayoutDocumentReadDto dbLayoutDocument = controlStructureLayoutService.findByAnalysisId(analysisId);
+        LayoutDocumentReadDto validDocumentDto = null;
+        if (dbLayoutDocument != null) {
+            ControlStructureLayoutDocument validDocument =
+                    layoutResolver.filterForRead(synchronizedElements, dbLayoutDocument);
+            validDocumentDto = ControlStructureLayoutMapper.toLayoutDto(validDocument);
+        }
+
         return buildReadDto(
                 analysisId,
-                componentService.findByAnalysisId(analysisId),
-                connectionService.findByAnalysisId(analysisId),
-                controlStructureLayoutService.findByAnalysisId(analysisId));
+                synchronizedElements.getDbComponents(),
+                synchronizedElements.getDbConnections(),
+                validDocumentDto);
     }
 
     @Override
